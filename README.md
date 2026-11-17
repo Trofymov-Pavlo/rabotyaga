@@ -17,7 +17,7 @@
 Один раз, в любой сессии Claude Code:
 
 ```
-/plugin marketplace add <github-user>/<repo>
+/plugin marketplace add Trofymov-Pavlo/rabotyaga
 /plugin install team@pavel-tools
 ```
 
@@ -26,7 +26,7 @@
 То же из терминала:
 
 ```bash
-claude plugin marketplace add <github-user>/<repo>
+claude plugin marketplace add Trofymov-Pavlo/rabotyaga
 claude plugin install team@pavel-tools
 ```
 
