@@ -1,0 +1,10 @@
+{
+  "name": "team",
+  "version": "1.0.0",
+  "description": "Оркестратор на Opus, сабагенты worker (Sonnet) и scout (Haiku), правила кода и объяснения в стиле STE",
+  "author": {
+    "name": "Pashtet"
+  },
+  "license": "MIT",
+  "keywords": ["subagents", "orchestration", "guidelines", "ste100"]
+}

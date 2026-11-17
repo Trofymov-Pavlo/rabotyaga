@@ -1,0 +1,14 @@
+{
+  "name": "pavel-tools",
+  "description": "Личные плагины Claude Code",
+  "owner": {
+    "name": "Pashtet"
+  },
+  "plugins": [
+    {
+      "name": "team",
+      "source": "./",
+      "description": "Оркестратор на Opus, сабагенты worker (Sonnet) и scout (Haiku), правила кода и объяснения в стиле STE"
+    }
+  ]
+}
