@@ -49,7 +49,7 @@ Puis le pourquoi et les étapes en cases à cocher. Une carte fermée part dans 
 ### rabotyaga#T-01 · Installer rtk pour compresser les sorties de commandes
 - **Type** : tâche
 - **Priorité** : 🔴 critique
-- **Statut** : à faire
+- **Statut** : bloqué — attend `brew install rtk` lancé par moi (refusé au mode auto le 2026-11-18)
 - **Effort** : XS
 - **Dépend de** : —
 - **Origine** : constat du 2026-11-17, le hook `rtk.py` d'ion-repo est inactif faute de `rtk`
@@ -63,14 +63,14 @@ le gain de tokens le plus direct, et le hook est déjà là.
 ### rabotyaga#T-02 · Ranger le dépôt pour accueillir plusieurs plugins
 - **Type** : tâche
 - **Priorité** : 🔴 critique
-- **Statut** : à faire
+- **Statut** : à vérifier — après push, `/plugin marketplace update pavel-tools`
 - **Effort** : S
 - **Dépend de** : —
 - **Origine** : `team` est aujourd'hui à la racine (`"source": "./"`), un second plugin n'a pas de place
 
-- [ ] Déplacer `team` dans `plugins/team/` (agents, skills, `.claude-plugin/plugin.json`).
-- [ ] Créer `plugins/dev/` vide avec son `plugin.json`.
-- [ ] Mettre à jour `.claude-plugin/marketplace.json` (deux entrées) et le README.
+- [x] Déplacer `team` dans `plugins/team/` (agents, skills, `.claude-plugin/plugin.json`).
+- [x] Créer `plugins/dev/` vide avec son `plugin.json`.
+- [x] Mettre à jour `.claude-plugin/marketplace.json` (deux entrées) et le README.
 - [ ] Vérifier `/plugin marketplace update pavel-tools` puis que `team:worker` et `team:scout` répondent toujours.
 
 ### rabotyaga#T-03 · Hook : refuser un commit ou un push direct sur main et develop

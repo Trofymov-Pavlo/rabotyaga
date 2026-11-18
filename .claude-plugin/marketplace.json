@@ -7,8 +7,13 @@
   "plugins": [
     {
       "name": "team",
-      "source": "./",
+      "source": "./plugins/team",
       "description": "Оркестратор на Opus, сабагенты worker (Sonnet) и scout (Haiku), правила кода и объяснения в стиле STE"
+    },
+    {
+      "name": "dev",
+      "source": "./plugins/dev",
+      "description": "Garde-fous et outils de travail pour chaque dépôt : hooks de branche, lint, fichiers protégés, worktree, merge"
     }
   ]
 }

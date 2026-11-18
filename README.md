@@ -12,6 +12,15 @@
 | `/team:karpathy-guidelines` | скил | основная сессия | Четыре правила кода: подумать до кода, простота, точечные правки, работа от цели. |
 | `/team:ste-explain` | скил | основная сессия | Объяснение в стиле ASD-STE100. Можно попросить «80% STE». |
 
+## Структура
+
+Каталог `pavel-tools` (`.claude-plugin/marketplace.json`) содержит несколько плагинов, каждый в своей папке:
+
+| Плагин | Папка | Статус |
+|---|---|---|
+| `team` | `plugins/team/` | готов |
+| `dev` | `plugins/dev/` | в работе: хуки, worktree, merge (см. `docs/backlog/backlog.md`) |
+
 ## Установка
 
 Один раз, в любой сессии Claude Code:
@@ -35,9 +44,10 @@ claude plugin install team@pavel-tools
 ```
 /plugin marketplace update pavel-tools
 /plugin update team
+/plugin update dev
 ```
 
-Затем `/reload-plugins`. Чтобы обновление пришло, поднимите `version` в `.claude-plugin/plugin.json` перед пушем.
+Затем `/reload-plugins`. Чтобы обновление пришло, поднимите `version` в `plugins/<плагин>/.claude-plugin/plugin.json` перед пушем.
 
 ## Как пользоваться
 

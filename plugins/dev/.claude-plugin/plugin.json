@@ -1,0 +1,10 @@
+{
+  "name": "dev",
+  "version": "0.1.0",
+  "description": "Garde-fous et outils de travail pour chaque dépôt : hooks de branche, lint, fichiers protégés, worktree, merge",
+  "author": {
+    "name": "Pashtet"
+  },
+  "license": "MIT",
+  "keywords": ["hooks", "git", "lint", "workflow"]
+}
