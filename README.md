@@ -28,6 +28,7 @@
 | `branch_guard.py` | перед Bash | Запрещает `git commit`, `git merge`, `git push` на `main`, `master`, `develop`. Пропускает первый коммит репозитория, коммит, завершающий слияние, и команду с префиксом `DEV_MERGE=1`. Отключение для репозитория: `git config dev.branch-guard false`. |
 | `protect_files.py` | перед Edit, Write | Запрещает править `.env*` (кроме `.example`, `.sample`), lock-файлы и уже записанные миграции Prisma. Список меняется в `.claude/protected-files` репозитория: glob на строку, `!glob` разрешает. |
 | `check_file.py` | после Edit, Write | ESLint с кешем для `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, ruff для `.py` — ближайший `node_modules/.bin` или `.venv/bin`. Молчит, если всё чисто или линтера нет. |
+| `session_start.py` | при старте сессии | Показывает ветку, незакоммиченные файлы и файл возобновления (`REPRISE.md` или `qg/REPRISE.md`), не больше 40 строк. |
 
 Установка: `/plugin install dev@pavel-tools`. Тесты: `python3 -m unittest discover tests`.
 

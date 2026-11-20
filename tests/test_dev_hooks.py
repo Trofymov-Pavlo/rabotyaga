@@ -188,6 +188,37 @@ class CheckFile(RepoCase):
         self.assertEqual(self.edited("README.md").returncode, 0)
 
 
+class SessionStart(RepoCase):
+    def start(self, cwd: Path | None = None) -> str:
+        result = run_hook("session_start.py", {"cwd": str(cwd or self.repo)})
+        self.assertEqual(result.returncode, 0)
+        return result.stdout
+
+    def test_branch_and_changes(self) -> None:
+        self.commit_one()
+        (self.repo / "b.txt").write_text("b")
+        out = self.start()
+        self.assertIn("Branche develop, 1 fichier(s) non commité(s).", out)
+        self.assertIn("?? b.txt", out)
+
+    def test_resume_file_from_subfolder(self) -> None:
+        (self.repo / "qg").mkdir()
+        (self.repo / "qg/REPRISE.md").write_text("# REPRISE\n- prochaine action : X\n")
+        (self.repo / "src").mkdir()
+        self.assertIn("prochaine action : X", self.start(self.repo / "src"))
+
+    def test_capped_at_forty_lines(self) -> None:
+        (self.repo / "REPRISE.md").write_text("\n".join(f"ligne {i}" for i in range(100)))
+        out = self.start().splitlines()
+        self.assertEqual(len(out), 40)
+        self.assertIn("coupé", out[-1])
+
+    def test_outside_git_silent(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(outside)]))
+        self.assertEqual(self.start(outside), "")
+
+
 if __name__ == "__main__":
     os.chdir(Path(__file__).parent)
     unittest.main()

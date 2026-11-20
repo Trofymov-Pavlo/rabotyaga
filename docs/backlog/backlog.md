@@ -159,15 +159,15 @@ Candidats : `tech`, `relecteur-tech`, `secops`, `qa`. Restent dans A2P : `po`, `
 ### rabotyaga#T-09 · Reprise de session au démarrage
 - **Type** : idée
 - **Priorité** : 🟠 important
-- **Statut** : à faire
+- **Statut** : à vérifier — dans une vraie session, plugin `dev` installé
 - **Effort** : S
 - **Dépend de** : rabotyaga#T-02
 - **Origine** : le hook de démarrage d'A2P qui affiche `qg/REPRISE.md`
 
 Un `SessionStart` générique : affiche le fichier de reprise du dépôt s'il existe (`REPRISE.md`,
 `qg/REPRISE.md`), la branche, les fichiers non commités. Court, pour ne pas manger de tokens.
-- [ ] Écrire le hook, sortie limitée à 40 lignes.
-- [ ] Le retirer d'A2P une fois le plugin installé, pour éviter le doublon.
+- [x] Écrire le hook, sortie limitée à 40 lignes (`plugins/dev/hooks/session_start.py`).
+- [ ] Le retirer d'A2P une fois le plugin installé, pour éviter le doublon : garder dans `au-demarrage.sh` la ligne de présentation de l'espace A2P, enlever l'affichage de `qg/REPRISE.md`.
 
 ## 🟡 Normal
 
