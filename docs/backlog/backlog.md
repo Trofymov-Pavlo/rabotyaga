@@ -147,14 +147,14 @@ Candidats : `tech`, `relecteur-tech`, `secops`, `qa`. Restent dans A2P : `po`, `
 ### rabotyaga#T-08 · Skills worktree et merge à moi
 - **Type** : idée
 - **Priorité** : 🟠 important
-- **Statut** : à faire
+- **Statut** : à vérifier — premier `/dev:worktree` puis `/dev:merge` sur A2P
 - **Effort** : M
 - **Dépend de** : rabotyaga#T-03
 - **Origine** : `/repo:worktree` et `/repo:merge` d'ion-repo, que j'utilise déjà sur A2P
 
-- [ ] `worktree` : crée la branche dans `.claude/worktrees/<nom>`, installe les dépendances.
-- [ ] `merge` : lint des fichiers changés, fusion dans develop, push, suppression de la branche et du worktree.
-- [ ] Décider : garder ceux d'ion-repo ou les remplacer. Ne pas avoir les deux actifs.
+- [x] `worktree` : crée la branche dans `.claude/worktrees/<nom>`, installe les dépendances.
+- [x] `merge` : relecture des commits, lint des fichiers changés, fusion dans develop, push, suppression de la branche et du worktree.
+- [x] Décider : ion-repo remplacé et supprimé le 2026-11-20.
 
 ### rabotyaga#T-09 · Reprise de session au démarrage
 - **Type** : idée
@@ -174,13 +174,13 @@ Un `SessionStart` générique : affiche le fichier de reprise du dépôt s'il ex
 ### rabotyaga#T-10 · Mon style de fin de travail
 - **Type** : idée
 - **Priorité** : 🟡 normal
-- **Statut** : à faire
+- **Statut** : à vérifier — dans une vraie session
 - **Effort** : S
 - **Dépend de** : rabotyaga#T-02
 - **Origine** : style « debrief » d'ion-repo (environ 1 200 tokens par session)
 
-- [ ] Écrire un style plus court, en français, avec mes rubriques.
-- [ ] Le régler par défaut et désactiver celui d'ion-repo.
+- [x] Écrire un style plus court, en français, avec mes rubriques (`plugins/dev/output-styles/fin.md`).
+- [x] Le régler par défaut et désactiver celui d'ion-repo.
 
 ### rabotyaga#T-11 · Skill backlog
 - **Type** : idée

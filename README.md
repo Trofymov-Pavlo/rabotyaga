@@ -19,9 +19,9 @@
 | Плагин | Папка | Статус |
 |---|---|---|
 | `team` | `plugins/team/` | готов |
-| `dev` | `plugins/dev/` | в работе: хуки готовы, worktree и merge впереди (см. `docs/backlog/backlog.md`) |
+| `dev` | `plugins/dev/` | готов: хуки, worktree, merge, стиль `dev:fin`, context7 (план в `docs/backlog/backlog.md`) |
 
-## Плагин dev: хуки
+## Плагин dev
 
 | Хук | Когда | Что делает |
 |---|---|---|
@@ -30,9 +30,16 @@
 | `check_file.py` | после Edit, Write | ESLint с кешем для `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, ruff для `.py` — ближайший `node_modules/.bin` или `.venv/bin`. Молчит, если всё чисто или линтера нет. |
 | `session_start.py` | при старте сессии | Показывает ветку, незакоммиченные файлы и файл возобновления (`REPRISE.md` или `qg/REPRISE.md`), не больше 40 строк. |
 
+| Компонент | Назначение |
+|---|---|
+| `/dev:worktree <тип/имя>` | Ветка в `.claude/worktrees/<имя>` от ветки интеграции: копирует `.env*`, ставит зависимости. |
+| `/dev:merge` | Проверка коммитов и диффа, lint изменённых файлов, слияние в ветку интеграции, push, удаление ветки и worktree. |
+| стиль `dev:fin` | Короткий отчёт в конце работы: состояние git, сделано, критично, дальше, заблокировано. Включение: `"outputStyle": "dev:fin"` в `~/.claude/settings.json`. |
+| MCP `context7` | Актуальная документация библиотек. |
+
 Установка: `/plugin install dev@pavel-tools`. Тесты: `python3 -m unittest discover tests`.
 
-Если включён плагин `repo` из ion-repo, у него свои такие же хуки: держите активным только один из двух.
+Плагин `dev` заменяет `repo@ion-repo`: не держите оба включёнными.
 
 ## Установка
 
