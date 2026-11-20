@@ -19,7 +19,19 @@
 | Плагин | Папка | Статус |
 |---|---|---|
 | `team` | `plugins/team/` | готов |
-| `dev` | `plugins/dev/` | в работе: хуки, worktree, merge (см. `docs/backlog/backlog.md`) |
+| `dev` | `plugins/dev/` | в работе: хуки готовы, worktree и merge впереди (см. `docs/backlog/backlog.md`) |
+
+## Плагин dev: хуки
+
+| Хук | Когда | Что делает |
+|---|---|---|
+| `branch_guard.py` | перед Bash | Запрещает `git commit`, `git merge`, `git push` на `main`, `master`, `develop`. Пропускает первый коммит репозитория, коммит, завершающий слияние, и команду с префиксом `DEV_MERGE=1`. Отключение для репозитория: `git config dev.branch-guard false`. |
+| `protect_files.py` | перед Edit, Write | Запрещает править `.env*` (кроме `.example`, `.sample`), lock-файлы и уже записанные миграции Prisma. Список меняется в `.claude/protected-files` репозитория: glob на строку, `!glob` разрешает. |
+| `check_file.py` | после Edit, Write | ESLint с кешем для `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, ruff для `.py` — ближайший `node_modules/.bin` или `.venv/bin`. Молчит, если всё чисто или линтера нет. |
+
+Установка: `/plugin install dev@pavel-tools`. Тесты: `python3 -m unittest discover tests`.
+
+Если включён плагин `repo` из ion-repo, у него свои такие же хуки: держите активным только один из двух.
 
 ## Установка
 

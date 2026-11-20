@@ -1,6 +1,6 @@
 {
   "name": "dev",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Garde-fous et outils de travail pour chaque dépôt : hooks de branche, lint, fichiers protégés, worktree, merge",
   "author": {
     "name": "Pashtet"

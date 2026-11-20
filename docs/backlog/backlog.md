@@ -76,21 +76,22 @@ le gain de tokens le plus direct, et le hook est déjà là.
 ### rabotyaga#T-03 · Hook : refuser un commit ou un push direct sur main et develop
 - **Type** : idée
 - **Priorité** : 🔴 critique
-- **Statut** : à faire
+- **Statut** : à vérifier — dans une vraie session, plugin `dev` installé
 - **Effort** : S
 - **Dépend de** : rabotyaga#T-02
 - **Origine** : `hooks/branch_guard.py` d'ion-repo
 
 Un `PreToolUse` sur Bash qui bloque `git commit`, `git push` et `git merge` quand la branche
 courante est `main` ou `develop`, avec un message qui dit de créer une branche.
-- [ ] Écrire `plugins/dev/hooks/branch_guard.py` et `hooks.json`.
-- [ ] Laisser passer la fusion faite par le skill merge (rabotyaga#T-08), par une variable ou un marqueur.
-- [ ] Tester : commit sur develop refusé, commit sur une branche accepté.
+- [x] Écrire `plugins/dev/hooks/branch_guard.py` et `hooks.json`.
+- [x] Laisser passer la fusion faite par le skill merge (rabotyaga#T-08) : préfixe `DEV_MERGE=1`.
+- [x] Tester : commit sur develop refusé, commit sur une branche accepté (`tests/test_dev_hooks.py`).
+- [ ] Vérifier dans une vraie session, plugin installé.
 
 ### rabotyaga#T-04 · Hook : lint du fichier juste modifié
 - **Type** : idée
 - **Priorité** : 🔴 critique
-- **Statut** : à faire
+- **Statut** : à vérifier — sur A2P, plugin `dev` installé
 - **Effort** : S
 - **Dépend de** : rabotyaga#T-02
 - **Origine** : `hooks/check_file.py` d'ion-repo
@@ -98,23 +99,23 @@ courante est `main` ou `develop`, avec un message qui dit de créer une branche.
 Un `PostToolUse` sur Edit et Write : ESLint (avec cache) pour `.ts`, `.tsx`, `.js` ; ruff pour
 `.py`, en prenant l'outil le plus proche dans `node_modules/.bin` ou `.venv/bin`. Silencieux si
 tout va bien ou si l'outil manque ; code de sortie 2 pour renvoyer l'erreur à Claude.
-- [ ] Écrire le hook, délai max 60 s.
-- [ ] Vérifier sur A2P (backend NestJS et frontend React) qu'une erreur volontaire remonte.
-- [ ] Vérifier qu'il ne ralentit pas : mesurer le temps d'un Edit.
+- [x] Écrire le hook, délai max 60 s.
+- [ ] Vérifier sur A2P (backend NestJS et frontend React) qu'une erreur volontaire remonte. Fait sur koa le 2026-11-20 : 4 erreurs ESLint remontées.
+- [x] Vérifier qu'il ne ralentit pas : environ 1 s par Edit sur koa (cache ESLint).
 
 ## 🟠 Important
 
 ### rabotyaga#T-05 · Hook : fichiers protégés
 - **Type** : idée
 - **Priorité** : 🟠 important
-- **Statut** : à faire
+- **Statut** : à vérifier — sur un `.env` d'A2P, plugin `dev` installé
 - **Effort** : XS
 - **Dépend de** : rabotyaga#T-02
 - **Origine** : `hooks/protect_files.py` d'ion-repo
 
 Refuser Edit et Write sur `.env*`, les fichiers de verrou (`package-lock.json`, `pnpm-lock.yaml`,
 `uv.lock`), et les migrations Prisma déjà appliquées (`prisma/migrations/*/migration.sql`).
-- [ ] Liste par défaut dans le hook, surchargeable par un fichier du dépôt.
+- [x] Liste par défaut dans le hook, surchargeable par `.claude/protected-files` du dépôt.
 - [ ] Tester sur un `.env` d'A2P.
 
 ### rabotyaga#T-06 · Choisir le modèle de chaque agent pour baisser la conso
