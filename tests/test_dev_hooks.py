@@ -117,6 +117,34 @@ class BranchGuard(RepoCase):
         )
 
 
+class NoClaudeCredit(RepoCase):
+    def bash(self, command: str) -> int:
+        return run_hook(
+            "no_claude_credit.py", {"tool_input": {"command": command}, "cwd": str(self.repo)}
+        ).returncode
+
+    def test_coauthor_in_commit_refused(self) -> None:
+        cmd = 'git commit -m "$(cat <<EOF\nfix\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nEOF\n)"'
+        self.assertEqual(self.bash(cmd), 2)
+
+    def test_plain_commit_allowed(self) -> None:
+        self.assertEqual(self.bash('git commit -m "fix"'), 0)
+
+    def test_human_coauthor_allowed(self) -> None:
+        self.assertEqual(self.bash('git commit -m "fix\n\nCo-Authored-By: Alice <a@b.c>"'), 0)
+
+    def test_commit_message_file_refused(self) -> None:
+        (self.repo / "msg").write_text("fix\n\nco-authored-by: claude <noreply@anthropic.com>\n")
+        self.assertEqual(self.bash("git commit -F msg"), 2)
+
+    def test_pr_body_refused(self) -> None:
+        cmd = 'gh pr create --title t --body "x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"'
+        self.assertEqual(self.bash(cmd), 2)
+
+    def test_other_command_ignored(self) -> None:
+        self.assertEqual(self.bash('echo "Co-Authored-By: Claude"'), 0)
+
+
 class ProtectFiles(RepoCase):
     def edit(self, relative: str) -> int:
         return run_hook(
