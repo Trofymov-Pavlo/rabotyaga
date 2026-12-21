@@ -1,66 +1,64 @@
-# team — плагин для Claude Code
+**English** | [Русский](README.ru.md)
 
-Основная сессия на Opus планирует и проверяет. Объёмную работу делает сабагент на Sonnet, поиск — сабагент на Haiku. В плагине также есть правила написания кода и объяснения в стиле STE.
+# rabotyaga — Claude Code plugins
 
-## Что внутри
+A small marketplace (`pavel-tools`) of two [Claude Code](https://code.claude.com) plugins that make long sessions cheaper, safer and more predictable:
 
-| Компонент | Тип | Модель | Назначение |
+- **`team`** — cost-aware delegation. The main session (Opus) plans and verifies. A Sonnet subagent does the bulk work. A Haiku subagent does the searching.
+- **`dev`** — git and file-safety guardrails, plus a worktree → merge workflow.
+
+## Plugin `team`
+
+| Component | Type | Model | Purpose |
 |---|---|---|---|
-| `team:worker` | сабагент | Sonnet | Объёмная и рутинная работа: файлы, правки по плану, тесты, разметка. Делает только порученное и возвращает итог: что сделано, что нет. |
-| `team:scout` | сабагент | Haiku | Только чтение (Read, Grep, Glob). Ищет и возвращает короткую выжимку. |
-| `/team:orchestrator` | скил | основная сессия | Правила оркестратора: планировать, делегировать, фильтровать данные кодом, проверять результат. |
-| `/team:karpathy-guidelines` | скил | основная сессия | Четыре правила кода: подумать до кода, простота, точечные правки, работа от цели. |
-| `/team:ste-explain` | скил | основная сессия | Объяснение в стиле ASD-STE100. Можно попросить «80% STE». |
+| `team:worker` | subagent | Sonnet | Bulk and routine work: file processing, edits from a given plan, running tests, labeling data. Does only what it is asked and reports what was and was not done. |
+| `team:scout` | subagent | Haiku | Read-only (Read, Grep, Glob). Finds code, files and facts and returns a short summary. |
+| `/team:orchestrator` | skill | main session | Orchestrator rules: plan, delegate, filter data with code, verify results. |
+| `/team:karpathy-guidelines` | skill | main session | Four coding rules: think before coding, keep it simple, make surgical edits, work toward a verifiable goal. |
+| `/team:ste-explain` | skill | main session | Explanations in ASD-STE100 Simplified Technical English. Ask for "80% STE" for a looser style. |
 
-## Структура
+## Plugin `dev`
 
-Каталог `pavel-tools` (`.claude-plugin/marketplace.json`) содержит несколько плагинов, каждый в своей папке:
+Hooks:
 
-| Плагин | Папка | Статус |
+| Hook | When | What it does |
 |---|---|---|
-| `team` | `plugins/team/` | готов |
-| `dev` | `plugins/dev/` | готов: хуки, worktree, merge, стиль `dev:fin`, context7 (план в `docs/backlog/backlog.md`) |
+| `branch_guard.py` | before Bash | Blocks `git commit`, `git merge` and `git push` on `main`, `master` and `develop`. Allows a repository's first commit, a commit that completes a merge, and commands prefixed with `DEV_MERGE=1`. Disable per repo: `git config dev.branch-guard false`. |
+| `no_claude_credit.py` | before Bash | Blocks `git commit` and `gh pr create\|edit` when the message has a `Co-Authored-By` line for Claude or Anthropic, or "Generated with Claude Code". Claude then retries without it. |
+| `protect_files.py` | before Edit, Write | Blocks edits to `.env*` (except `.example`, `.sample`), lock files and already-applied Prisma migrations. Customize in the repo's `.claude/protected-files`: one glob per line, `!glob` to allow. |
+| `check_file.py` | after Edit, Write | Runs ESLint (cached) on `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` and ruff on `.py`, using the nearest `node_modules/.bin` or `.venv/bin`. Silent if the file is clean or no linter is found. |
+| `session_start.py` | session start | Shows the branch, uncommitted files and the resume file (`REPRISE.md` or `qg/REPRISE.md`), at most 40 lines. |
 
-## Плагин dev
+Skills, style and MCP:
 
-| Хук | Когда | Что делает |
-|---|---|---|
-| `branch_guard.py` | перед Bash | Запрещает `git commit`, `git merge`, `git push` на `main`, `master`, `develop`. Пропускает первый коммит репозитория, коммит, завершающий слияние, и команду с префиксом `DEV_MERGE=1`. Отключение для репозитория: `git config dev.branch-guard false`. |
-| `no_claude_credit.py` | перед Bash | Запрещает `git commit` и `gh pr create\|edit`, если в сообщении есть `Co-Authored-By` с Claude или Anthropic или «Generated with Claude Code». Claude повторяет команду без этой строки. |
-| `protect_files.py` | перед Edit, Write | Запрещает править `.env*` (кроме `.example`, `.sample`), lock-файлы и уже записанные миграции Prisma. Список меняется в `.claude/protected-files` репозитория: glob на строку, `!glob` разрешает. |
-| `check_file.py` | после Edit, Write | ESLint с кешем для `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, ruff для `.py` — ближайший `node_modules/.bin` или `.venv/bin`. Молчит, если всё чисто или линтера нет. |
-| `session_start.py` | при старте сессии | Показывает ветку, незакоммиченные файлы и файл возобновления (`REPRISE.md` или `qg/REPRISE.md`), не больше 40 строк. |
-
-| Компонент | Назначение |
+| Component | Purpose |
 |---|---|
-| `/dev:worktree <тип/имя>` | Ветка в `.claude/worktrees/<имя>` от ветки интеграции: копирует `.env*`, ставит зависимости. |
-| `/dev:merge` | Проверка коммитов и диффа, lint изменённых файлов, слияние в ветку интеграции, push, удаление ветки и worktree. |
-| стиль `dev:fin` | Короткий отчёт в конце работы: состояние git, сделано, критично, дальше, заблокировано. Включение: `"outputStyle": "dev:fin"` в `~/.claude/settings.json`. |
-| MCP `context7` | Актуальная документация библиотек. |
+| `/dev:worktree <type/name>` | Creates a branch in `.claude/worktrees/<name>` from the integration branch, copies `.env*` files and installs dependencies. |
+| `/dev:merge` | Reviews commits and the diff, lints changed files, merges into the integration branch, pushes, and deletes the branch and worktree. |
+| `dev:fin` output style | Short end-of-work report: git state, done, critical, next, blocked. Enable with `"outputStyle": "dev:fin"` in `~/.claude/settings.json`. |
+| `context7` MCP | Up-to-date library documentation. |
 
-Установка: `/plugin install dev@pavel-tools`. Тесты: `python3 -m unittest discover tests`.
+## Installation
 
-Плагин `dev` заменяет `repo@ion-repo`: не держите оба включёнными.
-
-## Установка
-
-Один раз, в любой сессии Claude Code:
+In any Claude Code session:
 
 ```
 /plugin marketplace add Trofymov-Pavlo/rabotyaga
 /plugin install team@pavel-tools
+/plugin install dev@pavel-tools
 ```
 
-Плагин ставится в область `user` и работает во всех проектах. После установки выполните `/reload-plugins` или перезапустите Claude Code.
-
-То же из терминала:
+Or from a terminal:
 
 ```bash
 claude plugin marketplace add Trofymov-Pavlo/rabotyaga
 claude plugin install team@pavel-tools
+claude plugin install dev@pavel-tools
 ```
 
-## Обновление
+Plugins install at `user` scope and work in every project. Run `/reload-plugins` or restart Claude Code afterwards.
+
+## Updating
 
 ```
 /plugin marketplace update pavel-tools
@@ -68,23 +66,34 @@ claude plugin install team@pavel-tools
 /plugin update dev
 ```
 
-Затем `/reload-plugins`. Чтобы обновление пришло, поднимите `version` в `plugins/<плагин>/.claude-plugin/plugin.json` перед пушем.
+Then `/reload-plugins`. To publish an update, bump `version` in `plugins/<plugin>/.claude-plugin/plugin.json` before pushing.
 
-## Как пользоваться
+## Usage
 
-- Начните большую задачу с `/team:orchestrator` или попросите: «работай как оркестратор».
-- Можно вызвать агента напрямую: «попроси scout найти, где читается конфиг».
-- `/team:ste-explain <тема>` — объяснение в стиле STE.
+- Start a big task with `/team:orchestrator`, or just say "work as an orchestrator".
+- Call an agent directly: "ask scout to find where the config is read".
+- `/team:ste-explain <topic>` for an STE-style explanation.
 
-## Проверка: работают ли сабагенты на Sonnet и Haiku
+## Verify that subagents run on Sonnet and Haiku
 
-1. Убедитесь, что основная сессия на Opus: `/model`.
-2. `/agents` — в списке есть `team:worker` (sonnet) и `team:scout` (haiku).
-3. Дайте задачу с поиском и правкой, например: «Используй scout, чтобы найти все TODO, и worker, чтобы собрать их в TODO.md».
-4. Откройте `/usage`. В разбивке по моделям должен быть расход на Sonnet и Haiku, а не только на Opus.
+1. Make sure the main session is on Opus: `/model`.
+2. Run `/agents`. You should see `team:worker` (sonnet) and `team:scout` (haiku).
+3. Give a task that needs search and edits, e.g. "Use scout to find all TODOs and worker to collect them into TODO.md".
+4. Open `/usage`. The per-model breakdown should show Sonnet and Haiku spend, not only Opus.
 
-Если расход идёт только на Opus, проверьте, нет ли переменной `CLAUDE_CODE_SUBAGENT_MODEL`: она переопределяет модель всех сабагентов.
+If everything is billed to Opus, check for the `CLAUDE_CODE_SUBAGENT_MODEL` environment variable: it overrides the model of every subagent.
 
-## Лицензия
+## Repository layout
 
-MIT, см. [LICENSE](LICENSE).
+```
+plugins/team/   subagents and skills
+plugins/dev/    hooks, skills, output style
+tests/          hook tests: python3 -m unittest discover tests
+docs/backlog/   backlog and done list
+```
+
+`dev` replaces the older `repo@ion-repo` plugin; don't enable both.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
