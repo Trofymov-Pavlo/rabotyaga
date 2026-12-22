@@ -1,13 +1,14 @@
 {
   "name": "team",
-  "version": "1.0.1",
-  "description": "Оркестратор на Opus, сабагенты worker (Sonnet) и scout (Haiku), правила кода и объяснения в стиле STE",
+  "version": "2.0.0",
+  "description": "Swarm: архитектор на Opus и параллельные сабагенты worker (Sonnet), runner и scout (Haiku), правила кода и объяснения в стиле STE",
   "author": {
     "name": "Pashtet"
   },
   "license": "MIT",
   "keywords": [
     "subagents",
+    "swarm",
     "orchestration",
     "guidelines",
     "ste100"
