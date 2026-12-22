@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Офис агентов</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏢</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="scene"></div>
+<aside id="panel">
+  <header>
+    <h1>Офис агентов</h1>
+    <p id="status" role="status">Подключаюсь…</p>
+  </header>
+  <ul id="legend"></ul>
+  <nav id="projects" aria-label="Проекты"></nav>
+</aside>
+<section id="card" aria-label="Агент" hidden></section>
+<p id="empty" hidden>Пока никого нет. Запусти Claude Code в любом проекте, и агенты придут сюда.<br>
+Посмотреть, как это выглядит: <a href="?demo">демо</a>.</p>
+</body>
+</html>
