@@ -16,10 +16,10 @@ const names = (rooms) => rooms.map((r) => r.name);
 const room = (name, days, active = false) => ({ name, active, agents: active ? 1 : 0, last: NOW - days * DAY });
 
 test('the server list is merged with the live state', () => {
-  const state = stateOf(event('new'), event('a2p', 'SessionStart', NOW - 5));
-  const rooms = catalog([{ name: 'a2p', last: NOW - 100 }, { name: 'old', last: NOW - DAY }], state);
-  assert.deepEqual(names(rooms), ['a2p', 'old', 'new']);
-  assert.deepEqual(rooms[0], { name: 'a2p', agents: 1, active: true, last: NOW - 5 });
+  const state = stateOf(event('new'), event('shop', 'SessionStart', NOW - 5));
+  const rooms = catalog([{ name: 'shop', last: NOW - 100 }, { name: 'old', last: NOW - DAY }], state);
+  assert.deepEqual(names(rooms), ['shop', 'old', 'new']);
+  assert.deepEqual(rooms[0], { name: 'shop', agents: 1, active: true, last: NOW - 5 });
   assert.equal(rooms[1].active, false);
 });
 
