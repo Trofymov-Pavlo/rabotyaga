@@ -2,20 +2,37 @@
 
 # rabotyaga — Claude Code plugins
 
-A small marketplace (`pavel-tools`) of two [Claude Code](https://code.claude.com) plugins that make long sessions cheaper, safer and more predictable:
+A small marketplace (`pavel-tools`) of three [Claude Code](https://code.claude.com) plugins. Install them once, and they work in every project:
 
-- **`team`** — cost-aware delegation. The main session (Opus) plans and verifies. A Sonnet subagent does the bulk work. A Haiku subagent does the searching.
+- **`team`** — say **"swarm"** and the main session (Opus) becomes the architect: it splits the task, runs many Sonnet and Haiku subagents in parallel, and verifies the result.
+- **`office`** — a 3D office on localhost where you watch your agents walk around and work, in all projects at once.
 - **`dev`** — git and file-safety guardrails, plus a worktree → merge workflow.
+
+Opus 5.6 and Sonnet 5.6 need Claude Code 2.1.354 or later (`claude update`). The agents use the `opus`, `sonnet` and `haiku` aliases, so they move to new models by themselves.
 
 ## Plugin `team`
 
 | Component | Type | Model | Purpose |
 |---|---|---|---|
-| `team:worker` | subagent | Sonnet | Bulk and routine work: file processing, edits from a given plan, running tests, labeling data. Does only what it is asked and reports what was and was not done. |
+| `/team:swarm` | skill | main session, Opus | Swarm mode: scout, split into independent parts, launch in parallel, verify. Starts when you say "swarm" or "сворм". |
+| `team:worker` | subagent | Sonnet | Work with a clear goal that needs judgment: a module, tests, a fix with a known cause. |
+| `team:runner` | subagent | Haiku | Simple mechanical work: renames, boilerplate, one command. |
 | `team:scout` | subagent | Haiku | Read-only (Read, Grep, Glob). Finds code, files and facts and returns a short summary. |
-| `/team:orchestrator` | skill | main session | Orchestrator rules: plan, delegate, filter data with code, verify results. |
 | `/team:karpathy-guidelines` | skill | main session | Four coding rules: think before coding, keep it simple, make surgical edits, work toward a verifiable goal. |
 | `/team:ste-explain` | skill | main session | Explanations in ASD-STE100 Simplified Technical English. Ask for "80% STE" for a looser style. |
+
+Typing `/team:swarm` switches that turn to Opus. When you only say "swarm", the session keeps its current model, so start it on Opus (`/model opus`).
+
+## Plugin `office`
+
+`/office:open` (or "open the office") starts the site at http://localhost:4777 and opens it. `http://localhost:4777/?demo` shows a made-up swarm.
+
+- One room per project. The architect wears a yellow helmet; colors show the model.
+- Agents enter by the door, get their task from the architect, read at the bookshelf, run commands at the servers, browse at the globe and write at their desks. When they finish, they report and leave.
+- A raised hand and a yellow label mean that an agent waits for your permission.
+- Click an agent to see its task, model and recent actions.
+
+Hooks append one short line per event to `~/.claude/office/events.jsonl`. It holds file names, command descriptions and the start of prompts and answers, never commands, file contents or tool results. The file is readable by you only, the server listens on 127.0.0.1 only, and nothing leaves your machine. It needs Python 3 and nothing else.
 
 ## Plugin `dev`
 
@@ -45,6 +62,7 @@ In any Claude Code session:
 ```
 /plugin marketplace add Trofymov-Pavlo/rabotyaga
 /plugin install team@pavel-tools
+/plugin install office@pavel-tools
 /plugin install dev@pavel-tools
 ```
 
@@ -53,6 +71,7 @@ Or from a terminal:
 ```bash
 claude plugin marketplace add Trofymov-Pavlo/rabotyaga
 claude plugin install team@pavel-tools
+claude plugin install office@pavel-tools
 claude plugin install dev@pavel-tools
 ```
 
@@ -63,36 +82,25 @@ Plugins install at `user` scope and work in every project. Run `/reload-plugins`
 ```
 /plugin marketplace update pavel-tools
 /plugin update team
+/plugin update office
 /plugin update dev
 ```
 
 Then `/reload-plugins`. To publish an update, bump `version` in `plugins/<plugin>/.claude-plugin/plugin.json` before pushing.
 
-## Usage
+## Which model did the subagents use?
 
-- Start a big task with `/team:orchestrator`, or just say "work as an orchestrator".
-- Call an agent directly: "ask scout to find where the config is read".
-- `/team:ste-explain <topic>` for an STE-style explanation.
-
-## Verify that subagents run on Sonnet and Haiku
-
-1. Make sure the main session is on Opus: `/model`.
-2. Run `/agents`. You should see `team:worker` (sonnet) and `team:scout` (haiku).
-3. Give a task that needs search and edits, e.g. "Use scout to find all TODOs and worker to collect them into TODO.md".
-4. Open `/usage`. The per-model breakdown should show Sonnet and Haiku spend, not only Opus.
-
-If everything is billed to Opus, check for the `CLAUDE_CODE_SUBAGENT_MODEL` environment variable: it overrides the model of every subagent.
+The office shows it, and so does the per-model breakdown in `/usage`. If every subagent runs on one model, look for `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`: it overrides the model of every agent. `CLAUDE_CODE_SUBAGENT_MODEL` alone does not affect these agents.
 
 ## Repository layout
 
 ```
-plugins/team/   subagents and skills
-plugins/dev/    hooks, skills, output style
-tests/          hook tests: python3 -m unittest discover tests
-docs/backlog/   backlog and done list
+plugins/team/     swarm, subagents and skills
+plugins/office/   recorder hook, server.py, web/ (three.js)
+plugins/dev/      hooks, skills, output style
+tests/            python3 -m unittest discover tests; node --test tests/*.mjs
+docs/backlog/     backlog and done list
 ```
-
-`dev` replaces the older `repo@ion-repo` plugin; don't enable both.
 
 ## License
 
