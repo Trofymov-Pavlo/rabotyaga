@@ -60,3 +60,29 @@ test('silence for 30 minutes removes a session, but not while its agent works', 
   expire(state, later + 31 * 60_000);
   assert.equal(state.agents.size, 0);
 });
+
+test('parallel tools on one monitor keep their own completion time and failure status', () => {
+  const agent = play(start,
+    { ev: 'PreToolUse', tool: 'Read', use: 'a', label: 'a.js' },
+    { ev: 'PreToolUse', tool: 'Read', use: 'b', label: 'b.js' },
+    { ev: 'PostToolUse', tool: 'Read', use: 'b' },
+    { ev: 'PostToolUseFailure', tool: 'Read', use: 'a', label: 'a.js' },
+  ).agents.get('main:s');
+  const [a, b, error] = agent.log;
+  assert.equal(a.finished, T + 4);
+  assert.equal(a.failed, true);
+  assert.equal(b.finished, T + 3);
+  assert.equal(b.failed, false);
+  assert.match(error.text, /Ошибка.*a.js/);
+});
+
+test('a late completion cannot change a different tool or a task line', () => {
+  const agent = play(start,
+    { ev: 'UserPromptSubmit', label: 'test' },
+    { ev: 'PreToolUse', tool: 'Bash', label: 'build', use: 'now' },
+    { ev: 'PostToolUse', tool: 'Bash', use: 'old' },
+    { ev: 'PostToolUse' },
+  ).agents.get('main:s');
+  assert.equal(agent.log.length, 2);
+  assert.ok(agent.log.every((entry) => entry.finished == null));
+});

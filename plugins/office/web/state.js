@@ -34,8 +34,8 @@ export function createState() {
 
 const bossId = (sid) => `main:${sid}`;
 
-function note(agent, t, text) {
-  agent.log.push({ t, text });
+function note(agent, t, text, fields = {}) {
+  agent.log.push({ t, text, ...fields });
   if (agent.log.length > LOG_SIZE) agent.log.shift();
 }
 
@@ -51,7 +51,7 @@ function add(state, e, id, boss) {
 }
 
 function removeSession(state, sid) {
-  for (const agent of [...state.agents.values()]) if (agent.sid === sid) state.agents.delete(agent.id);
+  for (const agent of state.agents.values()) if (agent.sid === sid) state.agents.delete(agent.id);
   state.pending.delete(sid);
 }
 
@@ -83,6 +83,14 @@ export function apply(state, e) {
     agent.modelId = e.model;
   }
 
+  // Match concurrent tools by id. Do not copy arguments or tool output into the display.
+  if (e.tool && (e.ev === 'PostToolUse' || e.ev === 'PostToolUseFailure')) {
+    const call = agent.log.findLast((entry) => entry.tool === e.tool && entry.use === e.use && entry.finished == null);
+    if (call) {
+      call.finished = e.t;
+      call.failed = e.ev === 'PostToolUseFailure';
+    }
+  }
   const set = (status, tool, text) => Object.assign(agent, { status, tool, text });
   switch (e.ev) {
     case 'SessionStart':
@@ -97,7 +105,7 @@ export function apply(state, e) {
       break;
     case 'PreToolUse':
       set('tool', e.tool, phrase(e.tool, e.label));
-      note(agent, e.t, agent.text);
+      note(agent, e.t, agent.text, { tool: e.tool, use: e.use });
       if (e.spawn) {
         const queue = state.pending.get(e.sid) ?? [];
         queue.push({ use: e.use, type: e.spawn, label: e.label ?? '' });
@@ -136,7 +144,7 @@ export function apply(state, e) {
       break;
     case 'Stop':
       set('idle', '', 'ждёт тебя');
-      note(agent, e.t, `Ответ: ${e.label ?? ''}`);
+      if (e.label) note(agent, e.t, `Ответ: ${e.label}`);
       break;
   }
 }
@@ -149,7 +157,7 @@ function dropPending(state, sid, test) {
 
 /** Removes who has been silent for too long. A session stays while one of its agents works. */
 export function expire(state, now) {
-  for (const agent of [...state.agents.values()]) {
+  for (const agent of state.agents.values()) {
     if (now - agent.last < GONE_AFTER) continue;
     if (agent.boss) removeSession(state, agent.sid);
     else state.agents.delete(agent.id);
@@ -168,3 +176,8 @@ export function caption(state, agent) {
 }
 
 export const nameOf = (agent) => (agent.boss ? 'Архитектор' : agent.type.split(':').pop());
+
+export const modelName = (a) => ({ opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' }[a.model] ?? 'Claude');
+const time = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export const clock = (t) => time.format(t);
+export const duration = (entry) => entry.finished == null ? '' : Math.max(0, (entry.finished - entry.t) / 1000).toFixed(1) + ' с';

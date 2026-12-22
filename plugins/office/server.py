@@ -2,6 +2,7 @@
 """The office website: serves web/ and streams the events that hooks/record.py writes.
 
     python3 server.py [--open] [--port 4777]     run in this terminal
+    python3 server.py --demo                     open the simulated team
     python3 server.py --background --open        start once, detached, and open the browser
 
 It listens on 127.0.0.1 only. GET /events is a server-sent event stream: one `backlog` message with
@@ -11,6 +12,7 @@ the last 24 hours, then one message per batch of new events.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
@@ -27,6 +29,8 @@ OFFICE_DIR = Path(os.environ.get("OFFICE_DIR") or Path.home() / ".claude/office"
 LOG = OFFICE_DIR / "events.jsonl"
 DAY_MS = 24 * 3600 * 1000
 APP = "claude-office"
+# Distinguish the checkout from a running marketplace copy without exposing local paths.
+UI_ID = hashlib.sha256(os.fsencode(WEB) + (WEB / "index.html").read_bytes()).hexdigest()
 
 
 def parse(chunk: bytes) -> list[dict]:
@@ -95,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Office-UI", UI_ID)
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(body)
@@ -135,24 +140,42 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def running(port: int) -> bool:
+def running(port: int) -> bool | None:
+    """True for this UI, False for a free port, None for another server."""
+    conn = HTTPConnection("127.0.0.1", port, timeout=1)
     try:
-        conn = HTTPConnection("127.0.0.1", port, timeout=1)
         conn.request("GET", "/health")
-        return conn.getresponse().read() == APP.encode()
-    except (OSError, HTTPException):
+        response = conn.getresponse()
+        if response.getheader("X-Office-UI") == UI_ID and response.read(64) == APP.encode():
+            return True
+    except ConnectionRefusedError:
         return False
+    except (OSError, HTTPException):
+        pass
+    finally:
+        conn.close()
+    return None
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="3D office for Claude Code agents")
     parser.add_argument("--port", type=int, default=4777)
     parser.add_argument("--open", action="store_true", help="open the browser")
+    parser.add_argument("--demo", action="store_true", help="open a simulated team in the browser")
     parser.add_argument("--background", action="store_true", help="start detached")
     args = parser.parse_args()
-    url = f"http://localhost:{args.port}"
+    for port in range(args.port, min(65536, args.port + 10)):
+        active = running(port)
+        if active is not None:
+            break
+    else:
+        parser.error("no available office port, specify another --port")
+    if port != args.port:
+        print(f"port {args.port} serves another instance, using {port}")
+    args.port = port
+    url = f"http://localhost:{args.port}" + ("/?demo" if args.demo else "")
 
-    if running(args.port):
+    if active:
         print(f"already running: {url}")
     elif args.background:
         OFFICE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -172,14 +195,14 @@ def main() -> int:
     else:
         server = Server(("127.0.0.1", args.port), Handler)
         print(f"office: {url}  (Ctrl+C to stop)", flush=True)
-        if args.open:
+        if args.open or args.demo:
             webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         return 0
-    if args.open:
+    if args.open or args.demo:
         webbrowser.open(url)
     return 0
 

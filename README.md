@@ -25,14 +25,29 @@ Typing `/team:swarm` switches that turn to Opus. When you only say "swarm", the 
 
 ## Plugin `office`
 
-`/office:open` (or "open the office") starts the site at http://localhost:4777 and opens it. `http://localhost:4777/?demo` shows a made-up swarm.
+`/office:open` (or "open the office") launches the [local office](http://localhost:4777). Each project gets its own room. The project menu switches rooms and offers an overview of all projects.
 
-- One room per project. The architect wears a yellow helmet; colors show the model.
-- Agents enter by the door, get their task from the architect, read at the bookshelf, run commands at the servers, browse at the globe and write at their desks. When they finish, they report and leave.
-- A raised hand and a yellow label mean that an agent waits for your permission.
-- Click an agent to see its task, model and recent actions.
+To try the [demo](http://localhost:4777/?demo) without an active Claude Code session, run this from the repository root.
 
-Hooks append one short line per event to `~/.claude/office/events.jsonl`. It holds file names, command descriptions and the start of prompts and answers, never commands, file contents or tool results. The file is readable by you only, the server listens on 127.0.0.1 only, and nothing leaves your machine. It needs Python 3 and nothing else.
+```bash
+python3 plugins/office/server.py --demo
+```
+
+The browser opens automatically. Choose **В эфир** to switch from simulated agents to real sessions. Press Ctrl+C in the terminal to stop the server.
+
+| Action | Controls |
+|---|---|
+| Orbit, pan and zoom | Drag with the left or right mouse button and scroll the wheel. Touch screens support one-finger orbit and two-finger pan and zoom. |
+| Follow an agent | Select a robot, its name tag or its roster entry. Use ← and → to switch agents. |
+| Inspect a display | Click an assigned screen or choose **Монитор** in the agent panel. The display stays live while its owner walks away. |
+| Go back | Esc goes back one view. Press 0 or use the cube button to frame the office. |
+| Save a video | Click **Запись**, then click again to save. Supported browsers record the 3D canvas only, excluding panels, name tags and audio. |
+
+The architect wears a yellow helmet. Colors identify model families. A raised hand and a yellow tag indicate a pending permission request in Claude Code. Agents read at the bookcase, run commands at the servers, browse at the globe and write at their desks.
+
+Monitors show the task, current action and five recent log entries. Select an agent to see up to 40 entries. Tool durations come from matching start and completion events.
+
+Hooks append file names, command descriptions and short prompt and answer excerpts to `~/.claude/office/events.jsonl`. They never record raw commands, file contents, tool results or desktop images. Task text on the 3D monitors is visible in saved videos. The event file is private to your user account and the server listens on 127.0.0.1 only. The office runs offline with Python 3 and a WebGL 2 browser. All dependencies are included.
 
 ## Plugin `dev`
 

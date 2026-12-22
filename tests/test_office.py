@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 OFFICE = Path(__file__).resolve().parents[1] / "plugins/office"
 
@@ -88,6 +89,39 @@ class Recorder(OfficeCase):
     def test_bad_input_is_silent(self) -> None:
         done = self.record("not json")
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+
+
+class Launch(OfficeCase):
+    def test_existing_old_office_does_not_shadow_checkout(self):
+        server = self.server()
+        with patch.object(server, "running", side_effect=[None, True]), patch.object(server.webbrowser, "open") as opened:
+            with patch.object(sys, "argv", ["server.py", "--demo"]), patch("builtins.print"):
+                self.assertEqual(server.main(), 0)
+            opened.assert_called_once_with("http://localhost:4778/?demo")
+
+    def test_legacy_health_reply_is_a_different_instance(self):
+        server = self.server()
+        with patch.object(server, "HTTPConnection") as client:
+            response = client.return_value.getresponse.return_value
+            response.read.return_value = b"claude-office"
+            response.getheader.return_value = None
+            self.assertIsNone(server.running(4777))
+            response.getheader.return_value = server.UI_ID
+            self.assertTrue(server.running(4777))
+
+    def test_demo_opens_the_simulation_on_the_requested_port(self):
+        server = self.server()
+        with patch.object(server, "running", return_value=True), patch.object(server.webbrowser, "open") as opened:
+            with patch.object(sys, "argv", ["server.py", "--port", "4780", "--demo"]), patch("builtins.print"):
+                self.assertEqual(server.main(), 0)
+            opened.assert_called_once_with("http://localhost:4780/?demo")
+
+    def test_regular_open_keeps_live_sessions(self):
+        server = self.server()
+        with patch.object(server, "running", return_value=True), patch.object(server.webbrowser, "open") as opened:
+            with patch.object(sys, "argv", ["server.py", "--open"]), patch("builtins.print"):
+                self.assertEqual(server.main(), 0)
+            opened.assert_called_once_with("http://localhost:4777")
 
 
 class LogReader(OfficeCase):
