@@ -1,8 +1,9 @@
 import * as T from './vendor/three.js';
 import { Person } from './agent.js';
 import { disposeGroup, flare, radial, random, texture, themeOf } from './art.js';
-import { createCamera, fitGrid, roomBoxes } from './camera.js';
-import { BACK, HALF_WIDTH, Seats } from './layout.js';
+import { buildStorey, Courier } from './building.js';
+import { createCamera, fitStorey, roomBoxes, roomView, storeyView } from './camera.js';
+import { BACK, floorplan, HALF_WIDTH, lift, Seats } from './layout.js';
 import { buildRoom } from './room.js';
 import { placeOf } from './state.js';
 
@@ -47,19 +48,34 @@ function lighting(world, renderer) {
     world.add(light);
     return light;
   });
-  return (size, single) => {
-    sun.position.set(size * 0.59, size * 1.38, size * 0.61);
-    const d = size * 0.77;
+  const powers = lamps.map((light) => light.intensity);
+  let goal = 0, level = null;
+  const spot = new T.Vector3();
+  // Moves the lamps and the shadows to one room, or turns them off for the view of the storey.
+  function focus(room) {
+    goal = room ? 1 : 0;
+    level ??= goal;
+    renderer.shadowMap.enabled = !!room;
+    if (!room) return;
+    const size = 19, d = size * 0.77;
+    const delta = room.clone().sub(spot);
+    for (const light of lamps) light.position.add(delta);
+    spot.copy(room);
+    sun.target.position.copy(room);
+    sun.position.set(size * 0.59, size * 1.38, size * 0.61).add(room);
     Object.assign(sun.shadow.camera, { left: -d, right: d, top: d, bottom: -d, near: 0.5, far: size * 3 });
     sun.shadow.camera.updateProjectionMatrix();
-    renderer.shadowMap.enabled = single;
-    for (const light of lamps) light.visible = single;
-    // An overview has no lamps in the rooms: the light from above makes up for them.
-    const boost = single ? 1 : 1.5;
+  }
+  function update(dt) {
+    level += (goal - level) * Math.min(1, dt * 4);
+    lamps.forEach((light, i) => { light.intensity = powers[i] * level; });
+    // The storey has no lamps in the rooms: the light from above makes up for them.
+    const boost = 1.5 - 0.5 * level;
     sky.intensity = 1.33 * boost;
     rim.intensity = 1.73 * boost;
     sun.intensity = 1.58 * boost;
-  };
+  }
+  return { focus, update };
 }
 
 export function createScene(host, callbacks) {
@@ -91,7 +107,10 @@ export function createScene(host, callbacks) {
   let frame, hover, hoverRoom, press, touched = -Infinity;
   // The rooms in view.projects order, and those of them that are still to be built.
   let plan = [], queue = [];
-  const small = () => plan.length > 1;
+  // The storey they stand in: its plan, and what is built of it.
+  let storey, building, buildingKey, busyKey;
+  const couriers = [];
+  const far = (p) => p.name !== current;
 
   function removePeople(test) {
     for (const [id, person] of people) {
@@ -113,11 +132,12 @@ export function createScene(host, callbacks) {
 
   function position(room, p) {
     room.group.position.copy(places.get(p.name));
+    room.setOuter(p.outer);
     room.boxes = roomBoxes(room.group.position, room.rows);
   }
 
   function nameplate(room, p) {
-    if (current !== null || !p.name) {
+    if (!far(p) || !p.name) {
       room.nameplate?.removeFromParent();
       room.nameplate = room.text = null;
       return;
@@ -154,7 +174,7 @@ export function createScene(host, callbacks) {
     const fresh = !room;
     if (fresh || old) {
       if (!templates.has(p.key)) templates.set(p.key, buildRoom(p.rows, p.theme));
-      room = { ...templates.get(p.key).spawn(small(), p.name), key: p.key, rows: p.rows, name: p.name };
+      room = { ...templates.get(p.key).spawn(true, p.name), key: p.key, rows: p.rows, name: p.name };
       rooms.set(p.name, room);
       world.add(room.group);
       if (old) {
@@ -166,10 +186,10 @@ export function createScene(host, callbacks) {
     room.seats = p.seats;
     position(room, p);
     room.active = p.active;
-    const highlight = `${p.active} ${small()}`;
+    const highlight = `${p.active} ${current === null}`;
     if (room.highlight !== highlight) {
       room.highlight = highlight;
-      room.setActive(p.active, small());
+      room.setActive(p.active, current === null);
     }
     nameplate(room, p);
     const occupied = [];
@@ -190,9 +210,9 @@ export function createScene(host, callbacks) {
       const slot = slots.get(kind) || 0;
       slots.set(kind, slot + 1);
       person.update(state, agent, { title: titles.get(agent.id), selected: agent.id === selected, index, slot,
-        bossIndex: p.seats.byId.get('main:' + agent.sid) ?? 0, rows: p.rows, instant: instant || (fresh && !first) });
+        bossIndex: p.seats.byId.get('main:' + agent.sid) ?? 0, rows: p.rows, gate: p.gate, instant: instant || (fresh && !first) });
     }
-    room.screens.forEach((s, j) => s.update(state, occupied[j], titles.get(occupied[j]?.id), small()));
+    room.screens.forEach((s, j) => s.update(state, occupied[j], titles.get(occupied[j]?.id), far(p)));
   }
 
   // Many rooms take a while to build: spread them over frames, at least one in each.
@@ -213,19 +233,46 @@ export function createScene(host, callbacks) {
     rig.show(mode, person, room.screens[room.seats.byId.get(selected)], instant);
   }
 
-  // Lays the rooms out for the shape of the unobstructed area.
-  function arrange() {
-    const { spots } = fitGrid(plan.map((p) => p.rows), frame ?? { width: 16, height: 9, available: 9 });
+  // Tells every room of the plan its place on the storey.
+  function locate() {
     plan.forEach((p, i) => {
-      places.set(p.name, spots[i].group.position);
-      const room = rooms.get(p.name);
-      if (room?.key === p.key) position(room, p);
+      const cell = storey.spots[i];
+      places.set(p.name, new T.Vector3(cell.x, 0, cell.z));
+      p.outer = cell.line === storey.halls.length - 1;
+      p.gate = lift(p.rows, storey.liftX - cell.x, storey.halls[cell.line].lane - cell.z);
     });
-    const span = (axis) => {
-      const all = spots.map((s) => s.group.position[axis]);
-      return Math.max(...all) - Math.min(...all) + 19;
-    };
-    light(Math.max(span('x'), span('z')), plan.length === 1);
+  }
+
+  // Lays the storey out for the shape of the unobstructed area.
+  function arrange() {
+    const rows = plan.map((p) => p.rows);
+    // A visit to one room must not rebuild the storey around it.
+    storey = current !== null && storey ? floorplan(rows, Math.min(storey.cols, rows.length + 1))
+      : fitStorey(rows, frame ?? { width: 16, height: 9, available: 9 });
+    locate();
+    for (const p of plan) if (rooms.get(p.name)?.key === p.key) position(rooms.get(p.name), p);
+    const key = JSON.stringify([storey.cols, rows]);
+    if (key !== buildingKey) {
+      buildingKey = key;
+      busyKey = null;
+      building?.dispose();
+      building = buildStorey(storey);
+      world.add(building.group);
+    }
+    light.focus(places.get(current) ?? null);
+  }
+
+  function dispatch() {
+    const busy = plan.flatMap((p, i) => p.active ? [i] : []);
+    const key = busy.join();
+    if (key === busyKey) return;
+    const moved = busyKey === null;
+    busyKey = key;
+    while (couriers.length < 3) couriers.push(new Courier(world, couriers.length));
+    for (const courier of couriers) {
+      if (moved) courier.start(storey, new Set(busy));
+      else courier.busy = new Set(busy);
+    }
   }
 
   function resize(reframe = true) {
@@ -240,7 +287,9 @@ export function createScene(host, callbacks) {
     arrange();
     // A hidden host keeps the last framing until it has a size again.
     if (!w || !h) return;
-    rig.overview(plan.map((p) => ({ group: { position: places.get(p.name) }, rows: p.rows })), frame);
+    const whole = storeyView(storey, frame);
+    const own = plan.find((p) => p.name === current);
+    rig.overview(own ? roomView(places.get(own.name), own.rows, frame) : whole, whole, frame);
     if (reframe && rig.mode !== 'free') show(rig.mode, true);
   }
 
@@ -273,14 +322,16 @@ export function createScene(host, callbacks) {
     const teams = new Map(plan.flatMap((p) => p.team.map((a) => [a.id, p.name])));
     removePeople((person) => state.agents.has(person.id) && teams.get(person.id) !== person.agent.project);
 
-    const layout = JSON.stringify([project === null, plan.map((p) => [p.name, p.rows])]);
+    const layout = JSON.stringify([project, plan.map((p) => [p.name, p.rows])]);
     const changed = layout !== previousLayout;
     previousLayout = layout;
-    // The room that stays through a change of view keeps its place on screen, then the camera flies.
-    const anchor = switched ? rooms.get(project ?? previous) : null;
+    // When the storey changes, the room in view keeps its place on screen.
+    const anchor = rooms.get(project ?? previous);
     const before = anchor?.group.position.clone();
     if (changed) resize(false);
-    if (anchor) rig.shift(places.get(anchor.name).clone().sub(before));
+    else locate();
+    if (changed && anchor && project !== null) rig.shift(places.get(anchor.name).clone().sub(before));
+    dispatch();
     if (switched) hover = hoverRoom = null;
 
     queue = plan.filter((p) => !rooms.has(p.name)).sort((a, b) => b.active - a.active);
@@ -295,10 +346,10 @@ export function createScene(host, callbacks) {
     }
     for (const person of people.values()) {
       if (state.agents.has(person.id) || person.leaving) continue;
-      person.leave(rooms.get(person.agent.project).rows);
+      person.leave();
     }
 
-    if (switched || first || (wasSelected && !id)) show('room', first || (switched && !anchor));
+    if (switched || first || (wasSelected && !id)) show('room', first);
     else if (rig.mode !== 'free' && (changed || (subject && subject !== people.get(id)))) show(rig.mode);
   }
 
@@ -313,10 +364,9 @@ export function createScene(host, callbacks) {
     for (const room of rooms.values()) for (const s of room.screens) if (s.mesh.userData.agent) objects.push(s.mesh);
     const hit = ray.intersectObjects(objects)[0];
     if (hit) return { id: hit.object.userData.agent, mode: hit.object.material.map ? 'screen' : 'agent' };
-    if (current !== null) return null;
     let found = null, nearest = Infinity;
     for (const room of rooms.values()) {
-      if (!room.name) continue;
+      if (!room.name || room.name === current) continue;
       for (const box of room.boxes) {
         if (!ray.ray.intersectBox(box, point)) continue;
         const distance = point.distanceToSquared(ray.ray.origin);
@@ -373,10 +423,9 @@ export function createScene(host, callbacks) {
       taken.push({ x, y, width, height });
       return true;
     };
-    const overview = current === null;
     const priority = (p) => Number(p.agent.status === 'permission') * 8 + Number(p.selected) * 4 + Number(p.id === hover) * 2;
     for (const p of [...people.values()].sort((a, b) => priority(b) - priority(a))) {
-      const wanted = p.agent.status === 'permission' || (showNames && (priority(p) > 0 || (!overview && rig.mode !== 'agent')));
+      const wanted = p.agent.status === 'permission' || (showNames && (priority(p) > 0 || (p.agent.project === current && rig.mode !== 'agent')));
       p.ring.visible = !p.leaving && (p.selected || p.id === hover);
       p.tag.visible = !p.leaving && rig.mode !== 'screen' && wanted && claim(p.tag, 103, 29);
     }
@@ -388,7 +437,7 @@ export function createScene(host, callbacks) {
       button.classList.toggle('hover', name === hoverRoom);
       if (!room.size && button.offsetWidth) room.size = [button.offsetWidth + 4, button.offsetHeight + 2];
       const [width, height] = room.size ?? [150, 40];
-      room.nameplate.visible = showNames && rig.mode !== 'screen' && claim(room.nameplate, width, height);
+      room.nameplate.visible = showNames && rig.mode !== 'screen' && rig.mode !== 'agent' && claim(room.nameplate, width, height);
     }
   }
 
@@ -412,7 +461,14 @@ export function createScene(host, callbacks) {
         people.delete(id);
       }
     }
+    for (const courier of couriers) {
+      courier.group.visible = effects;
+      if (effects) courier.step(dt);
+    }
+    light.update(dt);
     rig.update(dt);
+    building?.update(camera);
+    const own = rooms.get(current);
     motes.visible = particles;
     motes.rotation.y = clock * 0.014;
     motes.material.opacity = 0.84 + Math.sin(clock * 1.4) * 0.12;
@@ -420,13 +476,16 @@ export function createScene(host, callbacks) {
     blink += dt;
     for (const room of rooms.values()) {
       room.windows.visible = camera.position.z > room.group.position.z + BACK + 0.37;
-      room.left.visible = camera.position.x > room.group.position.x - HALF_WIDTH + 0.31;
+      // The wall of the neighbour on the right would hide a part of the room in view.
+      const beside = own && Math.abs(room.group.position.z - own.group.position.z) < 0.1
+        && room.group.position.x > own.group.position.x && room.group.position.x < own.group.position.x + 2.2 * HALF_WIDTH;
+      room.left.visible = !beside && camera.position.x > room.group.position.x - HALF_WIDTH + 0.31;
       room.globe.rotation.y = clock * 0.47;
       room.globe.position.y = 2.05 + Math.sin(clock * 1.9) * 0.082;
       if (!effects) continue;
       room.pulse(clock);
-      // Server lamps blink where agents work, and in a room seen alone.
-      if (blink <= 0.22 || (rooms.size > 1 && !room.active)) continue;
+      // Server lamps blink where agents work, and in the room in view.
+      if (blink <= 0.22 || (room !== own && !room.active)) continue;
       const busy = [...people.values()].some((p) => p.root.parent === room.group && placeOf(p.agent.tool) === 'servers');
       for (let i = 0; i < room.lamps.count; i++) {
         room.lamps.setColorAt(i, Math.random() < (busy ? 0.46 : 0.1) ? off : i % 3 ? green : blue);

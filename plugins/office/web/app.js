@@ -44,7 +44,7 @@ function setCollapsed(value) {
 function select(id, target = 'agent') {
   const agent = state.agents.get(id);
   if (!agent) return;
-  if (project === null && selected == null) project = agent.project;
+  project = agent.project;
   selected = id;
   $('log').scrollTop = 0;
   $('content').scrollTop = 0;
@@ -249,10 +249,12 @@ function render(instant = false) {
   const names = new Set(shown.map((r) => r.name));
   list = agents.filter((a) => (project == null ? names.has(a.project) : a.project === project));
   titles = new Map();
+  const inView = project === null || names.has(project) ? shown : inOrder(rooms, order).filter((r) => r.name === project || shown.includes(r));
+  const present = agents.filter((a) => inView.some((r) => r.name === a.project));
   const keyOf = (a) => JSON.stringify([a.project, nameOf(a)]);
   const totals = new Map(), seen = new Map();
-  for (const a of list) totals.set(keyOf(a), (totals.get(keyOf(a)) ?? 0) + 1);
-  for (const a of list) {
+  for (const a of present) totals.set(keyOf(a), (totals.get(keyOf(a)) ?? 0) + 1);
+  for (const a of present) {
     const name = nameOf(a);
     const key = keyOf(a);
     const n = (seen.get(key) ?? 0) + 1;
@@ -276,11 +278,10 @@ function render(instant = false) {
   $('noRooms').hidden = !(project === null && rooms.length && !shown.length);
   label($('reset'), !selected && hasOverview() ? 'Все проекты' : project === null ? 'Весь офис' : 'Вся комната');
   if (!ready) return;
-  const inView = project === null ? shown : rooms.filter((r) => r.name === project);
   const projects = inView.length
     ? inView.map((r) => ({ name: r.name, active: r.active, note: noteOf(r, now) }))
     : [{ name: '', active: false, note: '' }];
-  scene?.sync(state, { agents: list, titles, projects, project, id: selected }, instant);
+  scene?.sync(state, { agents: present, titles, projects, project, id: selected }, instant);
 }
 
 function move(step) {
