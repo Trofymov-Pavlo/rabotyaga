@@ -1,6 +1,6 @@
 {
   "name": "office",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "3D-офис агентов: сайт на localhost, где видно, что делают агенты Claude Code во всех проектах",
   "author": {
     "name": "Pashtet"

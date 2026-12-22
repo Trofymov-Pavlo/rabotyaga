@@ -1,25 +1,106 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Офис агентов</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏢</text></svg>">
-<link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agent Office · Claude Code</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path stroke='%23ff8d64' stroke-width='4' d='M16 1v30M1 16h30M3 8l26 16M8 3l16 26M3 24L29 8M8 29L24 3'/></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
-<div id="scene"></div>
-<aside id="panel">
-  <header>
-    <h1>Офис агентов</h1>
-    <p id="status" role="status">Подключаюсь…</p>
+  <main id="scene"></main>
+  <header id="bar">
+    <h1>
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="4.3" d="M17 1l2 34M1 19l34-2M3 10l30 16M9 3l18 30M4 27L32 9M10 33L26 3"/>
+      </svg>
+      Agent Office
+    </h1>
+    <div id="status" role="status"><i></i><span>Подключение</span></div>
+    <div class="tools glass">
+      <button id="names" data-icon="tag" aria-label="Подписи агентов" aria-pressed="true"></button>
+      <button id="effects" data-icon="sparkles" aria-label="Эффекты" aria-pressed="true"></button>
+      <button id="gear" data-icon="gear" aria-label="Настройки комнат" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings"></button>
+      <div class="divider"></div>
+      <button id="record" aria-label="Записать видео" hidden><i></i><span>Запись</span></button>
+      <button id="full" data-icon="expand" aria-label="Во весь экран"></button>
+    </div>
   </header>
-  <ul id="legend"></ul>
-  <nav id="projects" aria-label="Проекты"></nav>
-</aside>
-<section id="card" aria-label="Агент" hidden></section>
-<p id="empty" hidden>Пока никого нет. Запусти Claude Code в любом проекте, и агенты придут сюда.<br>
-Посмотреть, как это выглядит: <a href="?demo">демо</a>.</p>
+
+  <aside id="panel" class="glass" aria-label="Проект и команда">
+    <div class="project-line">
+      <button id="picker" aria-expanded="false" aria-controls="projects">
+        <span data-icon="layers"></span><strong id="project">Проекты</strong><span data-icon="chevron"></span>
+      </button>
+      <button id="collapse" data-icon="panel" aria-label="Свернуть панель" aria-expanded="true" aria-controls="content"></button>
+    </div>
+    <nav id="projects" class="glass" hidden aria-label="Выбор проекта"></nav>
+    <div id="content">
+      <section id="team">
+        <div class="heading" id="agentsHeading" hidden>Агенты <span class="count" id="count"></span></div>
+        <div id="people"></div>
+        <p id="vacant" class="vacant" hidden></p>
+        <div class="heading" id="quietHeading" hidden>Тихие проекты <span class="count" id="quietCount"></span></div>
+        <div id="quiet"></div>
+        <div id="empty" hidden>
+          <strong>В офисе тихо</strong>
+          <p>Запусти Claude Code в проекте с плагином office, и агенты появятся здесь.</p>
+          <a class="primary" href="?demo"><span data-icon="play"></span>Посмотреть демо</a>
+        </div>
+      </section>
+      <section id="card" hidden aria-label="Выбранный агент">
+        <div class="card-title">
+          <button id="back" data-icon="back" aria-label="К команде"></button>
+          <div id="identity"></div>
+          <button id="prev" data-icon="left" aria-label="Предыдущий агент"></button>
+          <button id="next" data-icon="right" aria-label="Следующий агент"></button>
+        </div>
+        <div class="switch">
+          <button id="agent" aria-pressed="false"><span data-icon="focus"></span>Следить</button>
+          <button id="screen" aria-pressed="false"><span data-icon="monitor"></span>Монитор</button>
+        </div>
+        <div id="details"></div>
+      </section>
+      <section id="history" hidden aria-label="История действий">
+        <div class="heading"><span id="historyTitle">События</span></div>
+        <ol id="log"></ol>
+      </section>
+      <div class="footer">
+        <button id="events" aria-expanded="false" aria-controls="history"><span data-icon="activity"></span>События<span data-icon="chevron"></span></button>
+        <a id="source" href="?demo">Демо<span data-icon="arrow"></span></a>
+      </div>
+    </div>
+  </aside>
+
+  <div id="camera">
+    <div class="dock glass">
+      <button id="out" data-icon="minus" aria-label="Отдалить"></button>
+      <button id="zoom" aria-label="Сбросить масштаб">100%</button>
+      <button id="in" data-icon="plus" aria-label="Приблизить"></button>
+      <div class="divider"></div>
+      <button id="reset" data-icon="box" aria-label="Весь офис"></button>
+      <button id="tour" data-icon="orbit" aria-label="Облёт офиса" aria-pressed="false"></button>
+    </div>
+    <div id="hints"><span><i data-icon="mouse"></i>Вращение</span><span><i data-icon="wheel"></i>Масштаб</span><span><i data-icon="pointer"></i>Агент или экран</span></div>
+  </div>
+  <div id="settings" class="glass" role="dialog" aria-labelledby="settingsTitle" hidden>
+    <h2 class="heading" id="settingsTitle">Какие комнаты показывать</h2>
+    <div class="switch" id="filters" role="group" aria-labelledby="settingsTitle">
+      <button data-filter="all">Все</button>
+      <button data-filter="week">За неделю</button>
+      <button data-filter="day">За сутки</button>
+      <button data-filter="active">Активные</button>
+    </div>
+    <ul id="toggles" aria-label="Комнаты проектов"></ul>
+    <button id="showAll" class="wide">Показать все</button>
+  </div>
+  <div id="noRooms" class="glass" hidden>
+    <strong>Все комнаты скрыты</strong>
+    <p>Их убрали настройки показа.</p>
+    <button id="restore" class="primary">Показать все</button>
+  </div>
+  <p id="notice" role="alert" hidden></p>
+  <div id="noGL" hidden>Для 3D-офиса нужен WebGL 2. Проверь аппаратное ускорение в браузере. Список агентов и журнал доступны слева.</div>
 </body>
 </html>
