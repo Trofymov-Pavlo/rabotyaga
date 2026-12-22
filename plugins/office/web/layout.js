@@ -8,26 +8,40 @@ export const SEAT_Z = 1.02;
 export const COLUMNS = [0, -3.85, 3.85];
 const AISLES = [-5.8, -1.93, 1.93, 5.8];
 const FIRST_AISLE = -3.96;
-// Ground between two rooms of the overview. The one in depth keeps a back row clear of the walls in front of it.
-const GAP_X = 3.2;
-const GAP_Z = 6.5;
+// One storey: neighbours share a wall, a corridor runs in front of every line of rooms, and the lift
+// hall on the left joins the corridors.
+const PARTITION = 0.6;
+export const HALL = 5.6;
+export const LIFTS = 5.4;
+const TERRACE = 2.2;
+const LANE = 1.7;
 
 export const rowsFor = (seats) => Math.max(2, Math.ceil(seats / COLUMNS.length));
 export const frontOf = (rows) => 6.05 + (rows - 2) * PITCH;
-// Where the rooms of the overview stand, given their desk rows. The first rooms take the front row
-// (largest z); a partial row goes to the back, centred. A single room stays at the origin.
-export function grid(rows, cols) {
-  const spots = [];
+
+// The plan of the storey for rooms with the given desk rows. The first rooms take the front line
+// (largest z). The kitchen is in the middle of the second line; gardens fill what is left at the back.
+export function floorplan(rows, cols) {
+  const cells = rows.map((r, room) => ({ kind: 'room', room, rows: r }));
+  cells.splice(Math.min(rows.length, cols + (cols >> 1)), 0, { kind: 'kitchen', rows: 2 });
+  while (cells.length % cols) cells.push({ kind: 'garden', rows: 2 });
+  const pitch = 2 * HALF_WIDTH + PARTITION, width = cols * pitch - PARTITION;
+  const x1 = -(width + LIFTS + TERRACE) / 2, x2 = -x1;
+  const halls = [];
   let edge = 0;
-  for (let i = 0; i < rows.length; i += cols) {
-    const line = rows.slice(i, i + cols);
-    const z = edge - frontOf(Math.max(...line));
-    line.forEach((_, j) => spots.push({ x: (j - (line.length - 1) / 2) * (2 * HALF_WIDTH + GAP_X), z }));
-    edge = z + BACK - GAP_Z;
+  for (let i = 0; i < cells.length; i += cols) {
+    const line = cells.slice(i, i + cols);
+    const front = edge - HALL;
+    const z = front - frontOf(Math.max(...line.map((c) => c.rows)));
+    line.forEach((cell, j) => Object.assign(cell, { x: x1 + LIFTS + HALF_WIDTH + j * pitch, z, line: halls.length }));
+    halls.push({ front, back: edge, lane: front + LANE });
+    edge = z + BACK;
   }
-  const middle = (spots[0].z + spots.at(-1).z) / 2;
-  for (const spot of spots) spot.z -= middle;
-  return spots;
+  const middle = edge / 2;
+  for (const cell of cells) cell.z -= middle;
+  for (const hall of halls) for (const key of Object.keys(hall)) hall[key] -= middle;
+  return { cells, halls, cols, x1, x2, z1: edge - middle, z2: -middle, liftX: x1 + LIFTS / 2,
+    spots: cells.filter((c) => c.kind === 'room') };
 }
 
 export const desk = (index) => ({
@@ -49,9 +63,16 @@ export function report(index, slot) {
   return { key: 'report' + index + '-' + slot, x: px, z: z - 1.13, face: 0, via: [px, z - 1.61] };
 }
 
-export function door(rows) {
-  const z = frontOf(rows);
-  return { key: 'door', x: 0, z: z + 0.55, face: Math.PI, via: [0, z - 2.31] };
+// Where people come from and go to: the lift at the end of the corridor, seen from their own room.
+export function lift(rows, x, z) {
+  return { key: 'lift', x, z, face: Math.PI / 2, exit: [0, z], via: [0, frontOf(rows) - 2.31] };
+}
+
+// The way between two doors: along the corridor, and through the lift hall to another one.
+export function corridor(plan, from, to, side = 0) {
+  const a = plan.halls[from.line].lane + side, b = plan.halls[to.line].lane + side;
+  const turn = from.line === to.line ? [] : [[plan.liftX + side, a], [plan.liftX + side, b]];
+  return [[from.x, a], ...turn, [to.x, b]];
 }
 
 export function place(kind, n) {

@@ -25,7 +25,7 @@ Typing `/team:swarm` switches that turn to Opus. When you only say "swarm", the 
 
 ## Plugin `office`
 
-`/office:open` (or "open the office") launches the [local office](http://localhost:4777). It opens on an overview with one room for every project where Claude Code has ever run, newest first. All rooms are lit, and a glowing frame marks the projects where agents work now. Click a room to enter it.
+`/office:open` (or "open the office") launches the [local office](http://localhost:4777). It is one floor of a building, with one room for every project where Claude Code has ever run, newest first. Corridors, a lift hall and a shared kitchen join the rooms. All rooms are lit, and a glowing frame marks the projects where agents work now. Click a room to enter it: the neighbours stay visible behind the glass. New agents walk in from the lift and leave the same way. The delivery carts are only decoration.
 
 The gear button chooses which rooms to show: all, last week, last day, or only the active ones. The eye next to a project hides that room. The browser remembers the choice. Temporary folders and deleted projects get no room.
 

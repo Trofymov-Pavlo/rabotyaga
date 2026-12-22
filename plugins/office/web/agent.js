@@ -1,6 +1,6 @@
 import * as T from './vendor/three.js';
 import { Batch, disposeGroup, flare, hash, PALETTE, shadow } from './art.js';
-import { door, home, place, report, route } from './layout.js';
+import { frontOf, home, place, report, route } from './layout.js';
 import { caption, placeOf, teamOf } from './state.js';
 
 const dark = 0x18223b, white = 0xeeeef3, glass = 0x11192d;
@@ -110,7 +110,7 @@ export class Person {
     this.pause = 0;
   }
 
-  update(state, agent, { title, selected, index, slot, bossIndex, rows, instant }) {
+  update(state, agent, { title, selected, index, slot, bossIndex, rows, gate, instant }) {
     if (agent.model !== this.model) {
       if (this.body) disposeGroup(this.body);
       Object.assign(this, robot(this.root, agent));
@@ -124,6 +124,8 @@ export class Person {
     this.agent = agent;
     this.hasTeam = agent.boss && teamOf(state, agent).length > 0;
     this.home = home(index);
+    this.gate = gate;
+    this.front = frontOf(rows);
     this.slot = slot;
     this.bossIndex = bossIndex;
     this.selected = selected;
@@ -136,19 +138,19 @@ export class Person {
     tag.className = ['tag', agent.model, agent.status, selected ? 'selected' : ''].join(' ');
     tag.setAttribute('aria-pressed', selected);
     if (!this.spot) {
-      this.spot = instant ? this.wish() : door(rows);
+      this.spot = instant ? this.wish() : gate;
       this.root.position.set(this.spot.x, 0, this.spot.z);
       this.root.rotation.y = this.spot.face;
       if (!instant && !agent.boss) this.errands.push(report(bossIndex, this.seed));
     }
   }
 
-  leave(rows) {
+  leave() {
     this.leaving = true;
     this.agent = { ...this.agent, status: 'done' };
     this.tag.visible = this.ring.visible = false;
     this.pause = 0;
-    this.errands = [door(rows)];
+    this.errands = [this.gate];
     if (!this.agent.boss) this.errands.unshift(report(this.bossIndex, this.seed));
   }
 
@@ -177,7 +179,9 @@ export class Person {
     this.phase += dt;
     const p = this.root.position;
     if (this.path.length) {
-      let left = (this.leaving ? 4.65 : 3.64) * dt;
+      // Nobody waits for a walk through the whole building: corridors are for running.
+      const fast = p.z > this.front + 0.2;
+      let left = (fast ? 10 : this.leaving ? 4.65 : 3.64) * dt;
       while (left > 0 && this.path.length) {
         const [x, z] = this.path[0];
         next.set(x, 0, z);

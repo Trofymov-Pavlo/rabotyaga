@@ -1,5 +1,5 @@
 import * as T from './vendor/three.js';
-import { BACK, frontOf, grid, HALF_WIDTH } from './layout.js';
+import { BACK, floorplan, frontOf, HALF_WIDTH } from './layout.js';
 import { WIDTH } from './screen.js';
 
 function sight(x, y, z) {
@@ -8,26 +8,16 @@ function sight(x, y, z) {
   return { direction, right, up: direction.clone().cross(right) };
 }
 const CLOSE = sight(0.61, 0.78, 1);
-// Several rooms are seen from higher up (49 degrees), so that the front ones do not hide the others.
+// The storey is seen from higher up (49 degrees), so that its front rooms do not hide the others.
 const HIGH = sight(0.203, 0.755, 0.624);
 // A portrait screen has no width to spare for a slanted grid.
 const UPRIGHT = sight(0.08, 0.755, 0.651);
 const tangent = Math.tan(T.MathUtils.degToRad(28 / 2));
 export const screenNear = (distance) => Math.max(0.03, distance - 0.35);
 
-// Fit the actual projected corners of the open room, including the two tall walls.
-// The unobstructed area can be off-center when the roster or a mobile sheet is open.
-export function roomView(rooms, viewport) {
-  const { direction, right, up } = rooms.length < 2 ? CLOSE : viewport.width < viewport.available ? UPRIGHT : HIGH;
-  const points = [];
-  for (const { group, rows } of rooms) {
-    for (const x of [-HALF_WIDTH, HALF_WIDTH]) {
-      for (const z of [BACK, frontOf(rows)]) {
-        points.push(new T.Vector3(x, -1, z).add(group.position));
-        if (z === BACK || x < 0) points.push(new T.Vector3(x, 5.51, Math.min(5.3, z)).add(group.position));
-      }
-    }
-  }
+// Fit the actual projected corners. The unobstructed area can be off-center when the roster or a
+// mobile sheet is open.
+function fit(points, { direction, right, up }, viewport) {
   const center = new T.Box3().setFromPoints(points).getCenter(new T.Vector3());
   const tx = tangent * viewport.width / viewport.height * 0.94;
   const ty = tangent * viewport.available / viewport.height * 0.94;
@@ -43,15 +33,35 @@ export function roomView(rooms, viewport) {
   return { target, position: target.clone().addScaledVector(direction, distance), distance };
 }
 
-// The column count that shows the rooms largest in this viewport.
-export function fitGrid(rows, viewport) {
-  let best;
-  for (let cols = 1; cols <= rows.length; cols++) {
-    const spots = grid(rows, cols).map(({ x, z }, i) => ({ group: { position: new T.Vector3(x, 0, z) }, rows: rows[i] }));
-    const { distance } = roomView(spots, viewport);
-    if (!best || distance < best.distance) best = { cols, distance, spots };
+// One room with its two tall walls.
+export function roomView({ x, z }, rows, viewport) {
+  const points = [];
+  for (const dx of [-HALF_WIDTH, HALF_WIDTH]) for (const dz of [BACK, frontOf(rows)]) {
+    points.push(new T.Vector3(x + dx, -1, z + dz));
+    if (dz === BACK || dx < 0) points.push(new T.Vector3(x + dx, 5.51, z + Math.min(5.3, dz)));
   }
-  return best;
+  return fit(points, CLOSE, viewport);
+}
+
+// The whole storey.
+export function storeyView({ x1, x2, z1, z2 }, viewport) {
+  const points = [];
+  for (const x of [x1, x2]) for (const z of [z1, z2]) {
+    points.push(new T.Vector3(x, -1.2, z));
+    if (z === z1 || x === x1) points.push(new T.Vector3(x, 5.5, z));
+  }
+  return fit(points, viewport.width < viewport.available ? UPRIGHT : HIGH, viewport);
+}
+
+// The column count that shows the storey largest in this viewport.
+export function fitStorey(rows, viewport) {
+  let best;
+  for (let cols = 1; cols <= Math.min(12, rows.length + 1); cols++) {
+    const plan = floorplan(rows, cols);
+    const { distance } = storeyView(plan, viewport);
+    if (!best || distance < best.distance) best = { plan, distance };
+  }
+  return best.plan;
 }
 
 // What one can click or be hidden behind: the floor with its furniture and the two tall walls.
@@ -85,15 +95,16 @@ export function createCamera(canvas, onMode, onZoom) {
   const offset = new T.Vector3(), focus = new T.Vector3();
   const distance = () => camera.position.distanceTo(controls.target);
 
-  function overview(rooms, frame) {
+  // `whole` is the view of the entire storey: it sets how far one may go.
+  function overview(view, whole, frame) {
     viewport = frame;
     const { fullWidth: w, height: h, left, top, bottom } = frame;
     camera.setViewOffset(w, h, -left / 2, (bottom - top) / 2, w, h);
-    baseline = roomView(rooms, frame);
-    limit = Math.max(100, baseline.distance * 2);
+    baseline = view;
+    limit = Math.max(100, whole.distance * 1.6);
     // A flight that starts farther than the new limit must not be cut short.
     controls.maxDistance = Math.max(limit, distance());
-    camera.far = Math.max(700, baseline.distance * 4);
+    camera.far = Math.max(700, whole.distance * 4);
     camera.updateProjectionMatrix();
   }
 

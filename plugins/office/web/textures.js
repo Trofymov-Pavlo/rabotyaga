@@ -1,3 +1,4 @@
+import { RepeatWrapping } from './vendor/three.js';
 import { radial, random, texture } from './art.js';
 import { BACK, COLUMNS, desk, frontOf, HALF_WIDTH, PITCH } from './layout.js';
 
@@ -218,6 +219,39 @@ export function wordmark(name, accent) {
 }
 
 // A soft rounded glow around the platform, tinted by each room.
+// Glass of the inner walls: a faint tint with slanted reflections.
+export function pane() {
+  return shared('pane', () => texture(1024, 256, (c, w, h) => {
+    c.fillStyle = '#8fb4ff1c';
+    c.fillRect(0, 0, w, h);
+    c.transform(1, 0, -0.5, 1, 0, 0);
+    c.fillStyle = '#dfeaff17';
+    for (let x = 60; x < w + 200; x += 256) {
+      c.fillRect(x, 0, 62, h);
+      c.fillRect(x + 76, 0, 16, h);
+    }
+  }));
+}
+
+// Floor of the corridors, one repeat for 4 x 4 units.
+export function tiles() {
+  return shared('tiles', () => {
+    const map = texture(512, 512, (c) => {
+      const rand = random(88);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        c.fillStyle = ['#59618c', '#5d6592', '#555d86', '#616997'][Math.floor(rand() * 4)];
+        c.fillRect(i * 128, j * 128, 128, 128);
+        c.strokeStyle = '#434a70';
+        c.lineWidth = 3;
+        c.strokeRect(i * 128, j * 128, 128, 128);
+      }
+    });
+    map.wrapS = map.wrapT = RepeatWrapping;
+    map.anisotropy = 8;
+    return map;
+  });
+}
+
 export function halo() {
   return shared('halo', () => texture(256, 256, (c) => {
     c.fillStyle = 'rgba(255,255,255,0.038)';

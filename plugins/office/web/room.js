@@ -1,7 +1,7 @@
 import * as T from './vendor/three.js';
 import { Batch, flare, glow, panel, random, THEMES } from './art.js';
 import { BACK, COLUMNS, desk, DESK_TURN, frontOf, HALF_WIDTH, SEAT_X, SEAT_Z } from './layout.js';
-import { city, floorMap, halo, print, wordmark } from './textures.js';
+import { city, floorMap, halo, pane, print, wordmark } from './textures.js';
 import { monitor, monitorFrame } from './screen.js';
 
 const navy = 0x20243d, iron = 0x444563, brass = 0xe9a455, oak = 0xd48f62;
@@ -14,7 +14,7 @@ const mix = (a, b, k) => new T.Color(a).lerp(new T.Color(b), k);
 // Theme 0 keeps the original trims; the others pull them towards their accent.
 const trim = (theme, color) => theme === THEMES[0] ? color : mix(color, theme.accent, 0.6);
 
-function plant(f, x, y, z, s, pot = 0xffe6c6) {
+export function plant(f, x, y, z, s, pot = 0xffe6c6) {
   f.tube(pot, 0.32 * s, 0.235 * s, 0.49 * s, x, y, z);
   f.tube(pot, 0.345 * s, 0.345 * s, 0.09 * s, x, y + 0.42 * s, z);
   f.tube(0x43332a, 0.292 * s, 0.292 * s, 0.025 * s, x, y + 0.5 * s, z);
@@ -28,7 +28,7 @@ function plant(f, x, y, z, s, pot = 0xffe6c6) {
   }
 }
 
-function mug(f, x, y, z, color) {
+export function mug(f, x, y, z, color) {
   f.tube(color, 0.093, 0.084, 0.19, x, y, z);
   f.tube(0x412936, 0.076, 0.076, 0.004, x, y + 0.19, z);
   f.add(new T.TorusGeometry(0.055, 0.015, 6, 12), color, x + 0.087, y + 0.103, z);
@@ -43,9 +43,8 @@ function named(batch, group, name) {
 function shell(group, rows, front, theme) {
   const f = new Batch();
   const width = HALF_WIDTH * 2, length = front - BACK, mid = (BACK + front) / 2;
-  f.soft(0x111324, width - 0.4, 0.44, length - 0.38, 0, -0.99, mid, 0.18);
-  f.box(trim(theme, 0x798ffe), width + 0.17, 0.071, length + 0.17, 0, -0.62, mid, 0, true);
-  f.soft(0x343550, width + 0.24, 0.54, length + 0.24, 0, -0.55, mid, 0.105);
+  // The room stands on the slab of the storey (building.js), whose floor is just below this one.
+  f.box(0x343550, width + 0.2, 0.2, length + 0.2, 0, -0.21, mid);
   const floor = new T.Mesh(new T.PlaneGeometry(width, length),
     new T.MeshStandardMaterial({ map: floorMap(rows, theme), roughness: 0.81 }));
   floor.rotation.x = -side;
@@ -54,30 +53,26 @@ function shell(group, rows, front, theme) {
   group.add(floor);
   // Placeholders: spawn() gives every room its own materials for these three.
   const margin = 2.3;
-  const under = panel(group, halo(), width + margin * 2, length + margin * 2, 0, -1.08, mid, 0, true);
+  const under = panel(group, halo(), width + margin * 2, length + margin * 2, 0, -0.023, mid, 0, true);
   under.rotation.x = -side;
   under.name = 'halo';
 
-  // The cutaway edges and a landing for arrivals.
+  // The cutaway edges and the open door to the corridor.
   f.box(iron, 0.12, 0.12, length, HALF_WIDTH, -0.025, mid);
   const edge = new Batch(), beacon = new Batch();
   edge.box(0xffffff, 0.06, 0.022, length, HALF_WIDTH - 0.12, 0.012, mid, 0, true);
-  // Shown only while the room is active: a ring around the platform, and lit wall caps (below),
-  // which stay visible when the rooms in front hide the platform.
+  // Shown only while the room is active: a ring around the floor, and lit wall caps (below),
+  // which stay visible when the rooms in front hide the floor.
   for (const s of [-1, 1]) {
-    beacon.box(0xffffff, 0.24, 0.1, length + 1.12, s * (HALF_WIDTH + 0.44), -0.72, mid, 0, true);
-    beacon.box(0xffffff, width + 0.64, 0.1, 0.24, 0, -0.72, mid + s * (length / 2 + 0.44), 0, true);
+    beacon.box(0xffffff, 0.18, 0.08, length + 0.7, s * (HALF_WIDTH + 0.21), -0.02, mid, 0, true);
+    if (s < 0) beacon.box(0xffffff, width + 0.6, 0.08, 0.18, 0, -0.02, mid - length / 2 - 0.36, 0, true);
+    beacon.box(0xffffff, 7, 0.08, 0.18, s * 4.81, -0.02, mid + length / 2 + 0.26, 0, true);
   }
   for (const dir of [-1, 1]) {
     f.box(iron, 6.92, 0.12, 0.13, 4.77 * dir, -0.025, front);
     edge.box(0xffffff, 6.84, 0.022, 0.06, 4.77 * dir, 0.012, front - 0.12, 0, true);
-    for (let i = 0; i < 4; i++) f.box(0x171933, 0.28, 0.18, 0.024, dir * (6.2 + i * 0.4), -0.36, front + 0.13, [0, 0, -0.26]);
     f.box(navy, 0.17, 0.46, 0.23, dir * 1.24, 0, front);
     f.box(ice, 0.18, 0.09, 0.24, dir * 1.24, 0.4, front, 0, true);
-  }
-  for (let i = 0; i < 3; i++) {
-    f.soft(iron, 2.54, 0.18, 0.57, 0, -0.202 - i * 0.16, front + 0.19 + i * 0.4);
-    f.box(trim(theme, 0x9799ff), 2.26, 0.035, 0.04, 0, -0.09 - i * 0.16, front + 0.48 + i * 0.4, 0, true);
   }
   named(edge, group, 'edge');
   named(beacon, group, 'beacon');
@@ -87,8 +82,14 @@ function shell(group, rows, front, theme) {
   const windows = new T.Group();
   windows.name = 'windows';
   group.add(windows);
+  // At the edge of the building the wall shows the city, elsewhere it is glass towards the next corridor.
+  const outside = new T.Group();
+  outside.name = 'outside';
+  windows.add(outside);
   f.box(navy, width + 0.25, 5.27, 0.25, 0, 0, BACK - 0.135);
-  panel(windows, city(theme.sky), width - 0.13, 4.66, 0, 2.87, BACK + 0.045);
+  f.build(outside);
+  panel(outside, city(theme.sky), width - 0.13, 4.66, 0, 2.87, BACK + 0.045);
+  panel(windows, pane(), width - 0.13, 4.66, 0, 2.87, BACK + 0.05, 0, true).name = 'inside';
   for (let i = 0; i <= 8; i++) {
     const x = (i / 4 - 1) * HALF_WIDTH;
     f.box(navy, i % 4 === 0 ? 0.21 : 0.096, 5.2, 0.18, x, 0, BACK + 0.12);
@@ -347,6 +348,8 @@ export function buildRoom(rows, theme = 0) {
       glowPlane.material = under;
       for (const mesh of [room.getObjectByName('edge'), ...beacons]) mesh.material = edge;
       const lamps = room.getObjectByName('lights');
+      const outside = room.getObjectByName('outside'), inside = room.getObjectByName('inside');
+      inside.material.side = T.DoubleSide;
       let active = false, strength = 1;
       // Working rooms carry an accent halo and a lit platform band; the others only a soft underglow.
       // `loud` adds what must be seen from far away; up close it would be too much.
@@ -357,13 +360,17 @@ export function buildRoom(rows, theme = 0) {
         // Additive and above 1: the halo of a working room saturates.
         under.color.copy(active ? accent : idleGlow).multiplyScalar(active && loud ? 1.5 : 1);
         strength = loud ? 1 : 0.6;
-        under.opacity = active ? strength : 0.7;
+        under.opacity = active ? strength : 0.3;
         edge.color.copy(active ? accent : idleEdge);
       };
       setActive(false);
       return { group: room, screens, globe: room.getObjectByName('globe'), lamps,
         windows: room.getObjectByName('windows'), left: room.getObjectByName('left'),
         setActive,
+        setOuter(value) {
+          outside.visible = value;
+          inside.visible = !value;
+        },
         pulse(clock) {
           if (!active) return;
           const k = 0.5 + 0.5 * Math.sin(clock * 2);
