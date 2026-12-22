@@ -272,14 +272,15 @@ export function createScene(host, callbacks) {
     const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 1 / 60;
     prev = now;
     if (effects) clock += dt;
+    const particles = effects && rig.mode !== 'screen';
     for (const [id, person] of people) {
-      if (!person.step(dt, effects)) {
+      if (!person.step(dt, particles)) {
         person.dispose();
         people.delete(id);
       }
     }
     rig.update(dt);
-    motes.visible = effects && rig.mode !== 'screen';
+    motes.visible = particles;
     motes.rotation.y = clock * 0.014;
     motes.material.opacity = 0.84 + Math.sin(clock * 1.4) * 0.12;
     motes.position.y = Math.sin(clock * 0.51) * 0.39;

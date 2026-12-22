@@ -6,6 +6,7 @@ const direction = new T.Vector3(0.61, 0.78, 1).normalize();
 const right = new T.Vector3(direction.z, 0, -direction.x).normalize();
 const up = direction.clone().cross(right);
 const tangent = Math.tan(T.MathUtils.degToRad(28 / 2));
+export const screenNear = (distance) => Math.max(0.03, distance - 0.35);
 
 // Fit the actual projected corners of the open room, including the two tall walls.
 // The unobstructed area can be off-center when the roster or a mobile sheet is open.
@@ -51,7 +52,7 @@ export function createCamera(canvas, onMode, onZoom) {
   controls.minDistance = 0.65;
   controls.zoomSpeed = 1.15;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let viewport, baseline, subject, flight, mode = 'room', reference, tourTime = 0;
+  let viewport, baseline, subject, flight, mode = 'room', reference, tourTime = 0, closeUp = false;
   const offset = new T.Vector3(), focus = new T.Vector3();
   const distance = () => camera.position.distanceTo(controls.target);
 
@@ -66,7 +67,7 @@ export function createCamera(canvas, onMode, onZoom) {
   }
 
   function go(view, instant = false) {
-    flight = { ...view, keepClear: mode === 'screen' && camera.near > 0.05, from: camera.position.clone(), start: controls.target.clone(), t: 0 };
+    flight = { ...view, keepClear: closeUp, from: camera.position.clone(), start: controls.target.clone(), t: 0 };
     if (instant || reduced.matches) {
       controls.target.copy(view.target);
       camera.position.copy(view.position);
@@ -143,7 +144,9 @@ export function createCamera(canvas, onMode, onZoom) {
     }
     controls.update();
     // In the close-up, cut away the chair and the agent between the lens and the LCD.
-    const near = mode === 'screen' && (!flight || flight.keepClear || flight.t > 0.87) ? Math.max(0.03, distance() - 0.2) : 0.05;
+    closeUp = mode === 'screen' && (!flight || flight.keepClear || flight.t > 0.87);
+    // At room scale a larger near distance keeps thin trim and displays from flickering.
+    const near = closeUp ? screenNear(distance()) : T.MathUtils.clamp(distance() * 0.008, 0.05, 0.65);
     if (camera.near !== near) {
       camera.near = near;
       camera.updateProjectionMatrix();

@@ -96,7 +96,7 @@ function wall(group, f, rows, front) {
 
 function library(group, f) {
   const rand = random(974);
-  f.box(0x53303b, 0.14, 3.03, 5.54, -7.83, 0, -2.96);
+  f.box(0x53303b, 0.14, 2.98, 5.54, -7.83, 0, -2.96);
   for (let i = 0; i < 5; i++) {
     const y = 0.13 + i * 0.7;
     f.box(oak, 0.66, 0.10, 5.6, -7.60, y, -2.96);
@@ -121,7 +121,6 @@ function library(group, f) {
   }
   for (let k = 0; k < 4; k++) f.box(oak, 0.69, 3.04, 0.102, -7.59, 0, -5.71 + k * 1.83);
   panel(group, wordmark(), 5.06, 1.265, -7.897, 4.20, -2.95, side, true);
-  glow(group, 0xff6f39, -7.68, 4.01, -0.81, 2.2, 1.8, 0.14);
   plant(f, -7.52, 3.03, -5.36, 0.485);
   plant(f, -7.53, 3.03, -0.54, 0.45, 0xe6744c);
 }
@@ -195,7 +194,8 @@ function network(group, f) {
   const wire = new T.LineSegments(new T.WireframeGeometry(new T.IcosahedronGeometry(0.78, 2)),
     new T.LineBasicMaterial({ color: ice, transparent: true, opacity: 0.43, depthWrite: false }));
   globe.add(wire);
-  globe.add(new T.Mesh(new T.SphereGeometry(0.769, 24, 16),
+  // Keep the sphere inside the chords of the wireframe, including their midpoints.
+  globe.add(new T.Mesh(new T.SphereGeometry(0.75, 32, 24),
     new T.MeshBasicMaterial({ color: 0x16478e, toneMapped: false })));
   const orbit = new T.Mesh(new T.TorusGeometry(0.946, 0.015, 7, 64), new T.MeshBasicMaterial({ color: mint }));
   orbit.rotation.x = 1.27;
@@ -234,14 +234,14 @@ function station(group, f, index) {
     for (let i = 0; i < 2; i++) f.box(books[(index + i) % books.length], 0.3, 0.061, 0.38, x - 1.05, 0.852 + i * 0.06, z + 0.36, 0.08 + i * 0.16);
   }
   // Brass articulated task light.
-  const lx = x + 1.20;
-  f.tube(brass, 0.146, 0.16, 0.054, lx, 0.85, z - 0.29);
-  f.tube(brass, 0.028, 0.028, 0.87, lx, 0.88, z - 0.29);
-  f.tube(brass, 0.026, 0.026, 0.45, lx - 0.035, 1.59, z - 0.125, [0.82, 0, 0.16]);
-  f.tube(index % 2 ? 0xd97a3c : 0x345768, 0.096, 0.216, 0.24, lx - 0.07, 1.78, z + 0.054, [-0.29, 0, -0.22]);
-  f.tube(warm, 0.184, 0.167, 0.078, lx - 0.09, 1.735, z + 0.094, [-0.29, 0, -0.22], true);
+  const lx = x + 1.19;
+  f.tube(brass, 0.146, 0.16, 0.054, lx, 0.85, z - 0.425);
+  f.tube(brass, 0.028, 0.028, 0.87, lx, 0.88, z - 0.425);
+  f.tube(brass, 0.026, 0.026, 0.255, lx, 1.714, z - 0.355, [0.58, 0, 0]);
+  f.tube(index % 2 ? 0xd97a3c : 0x345768, 0.096, 0.206, 0.24, lx, 1.78, z - 0.285, [-0.39, 0, -0.16]);
+  f.tube(warm, 0.175, 0.16, 0.078, lx - 0.02, 1.747, z - 0.235, [-0.39, 0, -0.16], true);
   // A camera-facing flare bleeds across the LCD. Keep the light on the wood.
-  const pool = panel(group, flare, 0.84, 0.84, x + 0.929, 0.855, z + 0.18, 0, true);
+  const pool = panel(group, flare, 0.84, 0.84, x + 0.929, 0.858, z + 0.14, 0, true);
   pool.rotation.x = -side;
   pool.material.color.set(0xffc267);
   pool.material.opacity = 0.34;
