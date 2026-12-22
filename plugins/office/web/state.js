@@ -29,7 +29,7 @@ function phrase(tool, label) {
 }
 
 export function createState() {
-  return { agents: new Map(), projects: new Map(), pending: new Map(), closed: new Map() };
+  return { agents: new Map(), projects: new Map(), workers: new Map(), pending: new Map(), closed: new Map() };
 }
 
 const bossId = (sid) => `main:${sid}`;
@@ -78,6 +78,7 @@ export function apply(state, e) {
     agent = state.agents.get(e.agent) ?? add(state, e, e.agent, false);
     agent.last = e.t;
   }
+  state.workers.set(e.project, agent); // stays after the agent leaves: "who worked here last"
   if (e.model) {
     agent.model = family(e.model);
     agent.modelId = e.model;

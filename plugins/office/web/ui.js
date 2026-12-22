@@ -1,6 +1,9 @@
-import { PALETTE } from './art.js';
+import { PALETTE, THEMES, themeOf } from './art.js';
 
 const shapes = {
+  gear: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7M10.5 2h3l.5 2.6 1.8.8 2.2-1.5L20.1 6l-1.5 2.2.8 1.8 2.6.5v3l-2.6.5-.8 1.8 1.5 2.2-2.1 2.1-2.2-1.5-1.8.8-.5 2.6h-3l-.5-2.6-1.8-.8L6 20.1 3.9 18l1.5-2.2-.8-1.8-2.6-.5v-3l2.6-.5.8-1.8L3.9 6 6 3.9l2.2 1.5 1.8-.8z',
+  eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5',
+  eyeOff: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM4 4l16 16',
   layers: 'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5M2 16l10 5 10-5',
   folder: 'M2 7V5a1 1 0 0 1 1-1h6l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z',
   chevron: 'm6 9 6 6 6-6',
@@ -42,6 +45,27 @@ export function icon(name) {
   path.setAttribute('d', shapes[name]);
   svg.append(path);
   return svg;
+}
+
+/** The colour of a project, as its room has it. */
+export function mark(name) {
+  const node = el('i', { className: 'mark' });
+  node.style.background = THEMES[themeOf(name)].accent;
+  return node;
+}
+
+const drawn = new WeakMap();
+/**
+ * Rebuilds a list only when `data` changed, so that a click is not lost under the pointer, and gives
+ * the focus back to the item with the same data-key.
+ */
+export function redraw(node, data, build) {
+  const next = JSON.stringify(data);
+  if (drawn.get(node) === next) return;
+  drawn.set(node, next);
+  const key = node.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+  node.replaceChildren(...build());
+  if (key !== undefined) [...node.querySelectorAll('[data-key]')].find((n) => n.dataset.key === key)?.focus({ preventScroll: true });
 }
 
 export function setup() {

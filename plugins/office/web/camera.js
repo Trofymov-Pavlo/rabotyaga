@@ -1,16 +1,24 @@
 import * as T from './vendor/three.js';
-import { BACK, frontOf, HALF_WIDTH } from './layout.js';
+import { BACK, frontOf, grid, HALF_WIDTH } from './layout.js';
 import { WIDTH } from './screen.js';
 
-const direction = new T.Vector3(0.61, 0.78, 1).normalize();
-const right = new T.Vector3(direction.z, 0, -direction.x).normalize();
-const up = direction.clone().cross(right);
+function sight(x, y, z) {
+  const direction = new T.Vector3(x, y, z).normalize();
+  const right = new T.Vector3(direction.z, 0, -direction.x).normalize();
+  return { direction, right, up: direction.clone().cross(right) };
+}
+const CLOSE = sight(0.61, 0.78, 1);
+// Several rooms are seen from higher up (49 degrees), so that the front ones do not hide the others.
+const HIGH = sight(0.203, 0.755, 0.624);
+// A portrait screen has no width to spare for a slanted grid.
+const UPRIGHT = sight(0.08, 0.755, 0.651);
 const tangent = Math.tan(T.MathUtils.degToRad(28 / 2));
 export const screenNear = (distance) => Math.max(0.03, distance - 0.35);
 
 // Fit the actual projected corners of the open room, including the two tall walls.
 // The unobstructed area can be off-center when the roster or a mobile sheet is open.
 export function roomView(rooms, viewport) {
+  const { direction, right, up } = rooms.length < 2 ? CLOSE : viewport.width < viewport.available ? UPRIGHT : HIGH;
   const points = [];
   for (const { group, rows } of rooms) {
     for (const x of [-HALF_WIDTH, HALF_WIDTH]) {
@@ -35,6 +43,27 @@ export function roomView(rooms, viewport) {
   return { target, position: target.clone().addScaledVector(direction, distance), distance };
 }
 
+// The column count that shows the rooms largest in this viewport.
+export function fitGrid(rows, viewport) {
+  let best;
+  for (let cols = 1; cols <= rows.length; cols++) {
+    const spots = grid(rows, cols).map(({ x, z }, i) => ({ group: { position: new T.Vector3(x, 0, z) }, rows: rows[i] }));
+    const { distance } = roomView(spots, viewport);
+    if (!best || distance < best.distance) best = { cols, distance, spots };
+  }
+  return best;
+}
+
+// What one can click or be hidden behind: the floor with its furniture and the two tall walls.
+export function roomBoxes({ x, z }, rows) {
+  const box = (x1, x2, y, z1, z2) => new T.Box3(new T.Vector3(x + x1, -1, z + z1), new T.Vector3(x + x2, y, z + z2));
+  return [
+    box(-HALF_WIDTH, HALF_WIDTH, 0.6, BACK, frontOf(rows)),
+    box(-HALF_WIDTH, HALF_WIDTH, 5.45, BACK - 0.3, BACK + 0.3),
+    box(-HALF_WIDTH - 0.2, -HALF_WIDTH + 0.5, 5.45, BACK, 5.3),
+  ];
+}
+
 export function screenView(screen, viewport) {
   const target = screen.mesh.getWorldPosition(new T.Vector3());
   const distance = Math.max(WIDTH * viewport.height / viewport.width, WIDTH * 9 / 16 * viewport.height / viewport.available) / (2 * tangent * 0.84);
@@ -52,7 +81,7 @@ export function createCamera(canvas, onMode, onZoom) {
   controls.minDistance = 0.65;
   controls.zoomSpeed = 1.15;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let viewport, baseline, subject, flight, mode = 'room', reference, tourTime = 0, closeUp = false;
+  let viewport, baseline, subject, flight, mode = 'room', reference, tourTime = 0, closeUp = false, limit = 100;
   const offset = new T.Vector3(), focus = new T.Vector3();
   const distance = () => camera.position.distanceTo(controls.target);
 
@@ -61,9 +90,19 @@ export function createCamera(canvas, onMode, onZoom) {
     const { fullWidth: w, height: h, left, top, bottom } = frame;
     camera.setViewOffset(w, h, -left / 2, (bottom - top) / 2, w, h);
     baseline = roomView(rooms, frame);
-    controls.maxDistance = Math.max(100, baseline.distance * 2);
+    limit = Math.max(100, baseline.distance * 2);
+    // A flight that starts farther than the new limit must not be cut short.
+    controls.maxDistance = Math.max(limit, distance());
     camera.far = Math.max(700, baseline.distance * 4);
     camera.updateProjectionMatrix();
+  }
+
+  // Carries the view along when the room in it moves to another place.
+  function shift(delta) {
+    flight = null;
+    camera.position.add(delta);
+    controls.target.add(delta);
+    controls.maxDistance = Math.max(limit, distance());
   }
 
   function go(view, instant = false) {
@@ -142,11 +181,12 @@ export function createCamera(canvas, onMode, onZoom) {
       offset.subVectors(camera.position, controls.target).applyAxisAngle(camera.up, turn);
       camera.position.copy(controls.target).add(offset);
     }
+    controls.maxDistance = Math.max(limit, Math.min(controls.maxDistance, distance()));
     controls.update();
     // In the close-up, cut away the chair and the agent between the lens and the LCD.
     closeUp = mode === 'screen' && (!flight || flight.keepClear || flight.t > 0.87);
     // At room scale a larger near distance keeps thin trim and displays from flickering.
-    const near = closeUp ? screenNear(distance()) : T.MathUtils.clamp(distance() * 0.008, 0.05, 0.65);
+    const near = closeUp ? screenNear(distance()) : T.MathUtils.clamp(distance() * 0.008, 0.05, 2);
     if (camera.near !== near) {
       camera.near = near;
       camera.updateProjectionMatrix();
@@ -155,5 +195,8 @@ export function createCamera(canvas, onMode, onZoom) {
     onZoom(Math.round(100 * reference / distance()));
   }
 
-  return { camera, overview, show, zoom, interrupt, update, get mode() { return mode; } };
+  return { camera, overview, shift, show, zoom, interrupt, update,
+    get mode() { return mode; },
+    get moving() { return !!flight || mode === 'tour'; },
+  };
 }

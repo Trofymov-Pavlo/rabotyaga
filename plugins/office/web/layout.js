@@ -8,9 +8,28 @@ export const SEAT_Z = 1.02;
 export const COLUMNS = [0, -3.85, 3.85];
 const AISLES = [-5.8, -1.93, 1.93, 5.8];
 const FIRST_AISLE = -3.96;
+// Ground between two rooms of the overview. The one in depth keeps a back row clear of the walls in front of it.
+const GAP_X = 3.2;
+const GAP_Z = 6.5;
 
 export const rowsFor = (seats) => Math.max(2, Math.ceil(seats / COLUMNS.length));
 export const frontOf = (rows) => 6.05 + (rows - 2) * PITCH;
+// Where the rooms of the overview stand, given their desk rows. The first rooms take the front row
+// (largest z); a partial row goes to the back, centred. A single room stays at the origin.
+export function grid(rows, cols) {
+  const spots = [];
+  let edge = 0;
+  for (let i = 0; i < rows.length; i += cols) {
+    const line = rows.slice(i, i + cols);
+    const z = edge - frontOf(Math.max(...line));
+    line.forEach((_, j) => spots.push({ x: (j - (line.length - 1) / 2) * (2 * HALF_WIDTH + GAP_X), z }));
+    edge = z + BACK - GAP_Z;
+  }
+  const middle = (spots[0].z + spots.at(-1).z) / 2;
+  for (const spot of spots) spot.z -= middle;
+  return spots;
+}
+
 export const desk = (index) => ({
   x: COLUMNS[index % COLUMNS.length],
   z: -2.35 + Math.floor(index / COLUMNS.length) * PITCH,

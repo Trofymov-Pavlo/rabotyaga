@@ -119,7 +119,8 @@ export function disposeGroup(group) {
   group.removeFromParent();
   group.traverse((node) => {
     if (!node.isSprite) node.geometry?.dispose();
-    if (node.material?.map && node.material.map !== flare) node.material.map.dispose();
+    const map = node.material?.map;
+    if (map && map !== flare && !map.userData.shared) map.dispose();
     node.material?.dispose();
   });
 }

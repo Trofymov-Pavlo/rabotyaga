@@ -1,8 +1,8 @@
 import * as T from './vendor/three.js';
 import { Person } from './agent.js';
-import { disposeGroup, flare, radial, random, texture } from './art.js';
-import { createCamera } from './camera.js';
-import { BACK, frontOf, HALF_WIDTH, Seats } from './layout.js';
+import { disposeGroup, flare, radial, random, texture, themeOf } from './art.js';
+import { createCamera, fitGrid, roomBoxes } from './camera.js';
+import { BACK, HALF_WIDTH, Seats } from './layout.js';
 import { buildRoom } from './room.js';
 import { placeOf } from './state.js';
 
@@ -26,16 +26,16 @@ function dust(world) {
 }
 
 function lighting(world, renderer) {
-  world.add(new T.HemisphereLight(0xfff0f9, 0x9993cf, 1.33));
-  const rim = new T.DirectionalLight(0x9bbdff, 1.73);
+  const sky = new T.HemisphereLight(0xfff0f9, 0x9993cf);
+  const rim = new T.DirectionalLight(0x9bbdff);
   rim.position.set(1, 5, -6);
-  const sun = new T.DirectionalLight(0xffdcc2, 1.58);
+  const sun = new T.DirectionalLight(0xffdcc2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00029;
   sun.shadow.normalBias = 0.021;
   sun.shadow.radius = 3;
-  world.add(sun, sun.target, rim);
+  world.add(sky, sun, sun.target, rim);
   const lamps = [
     [0xff994a, 9, -5.68, 3.8, 0.22],
     [0xff9760, 8, -6.01, 4.21, -3.1],
@@ -54,6 +54,11 @@ function lighting(world, renderer) {
     sun.shadow.camera.updateProjectionMatrix();
     renderer.shadowMap.enabled = single;
     for (const light of lamps) light.visible = single;
+    // An overview has no lamps in the rooms: the light from above makes up for them.
+    const boost = single ? 1 : 1.5;
+    sky.intensity = 1.33 * boost;
+    rim.intensity = 1.73 * boost;
+    sun.intensity = 1.58 * boost;
   };
 }
 
@@ -81,130 +86,216 @@ export function createScene(host, callbacks) {
   const light = lighting(world, renderer);
   const motes = dust(world);
   const rooms = new Map(), templates = new Map(), people = new Map(), assignments = new Map();
-  let selected, current, previousLayout, showNames = true, effects = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let frame, hover, press;
-  const singleView = () => rooms.size === 1;
+  const places = new Map();
+  let selected, current, previousLayout, latest, showNames = true, effects = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let frame, hover, hoverRoom, press, touched = -Infinity;
+  // The rooms in view.projects order, and those of them that are still to be built.
+  let plan = [], queue = [];
+  const small = () => plan.length > 1;
 
-  function removeRoom(project) {
-    const room = rooms.get(project);
+  function removePeople(test) {
     for (const [id, person] of people) {
-      if (person.agent.project !== project) continue;
+      if (!test(person)) continue;
       person.dispose();
       people.delete(id);
     }
-    for (const screen of room.screens) disposeGroup(screen.mesh);
-    room.lamps.dispose();
+  }
+
+  function dropRoom(room) {
+    for (const screen of room.screens) {
+      screen.mesh.removeFromParent();
+      screen.dispose();
+    }
     room.nameplate?.element.remove();
+    room.dispose();
     room.group.removeFromParent();
-    rooms.delete(project);
+  }
+
+  function position(room, p) {
+    room.group.position.copy(places.get(p.name));
+    room.boxes = roomBoxes(room.group.position, room.rows);
+  }
+
+  function nameplate(room, p) {
+    if (current !== null || !p.name) {
+      room.nameplate?.removeFromParent();
+      room.nameplate = room.text = null;
+      return;
+    }
+    if (!room.nameplate) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tag room-name';
+      button.append(document.createElement('b'), document.createElement('small'));
+      button.onclick = () => callbacks.project(p.name);
+      button.onpointerenter = () => { hoverRoom = p.name; };
+      button.onpointerleave = () => { hoverRoom = null; };
+      room.nameplate = new T.CSS2DObject(button);
+      // On its own back wall, so that it cannot be read as the sign of a neighbouring room.
+      room.nameplate.position.set(0, 4.6, BACK);
+      room.group.add(room.nameplate);
+    }
+    const button = room.nameplate.element;
+    const text = p.name + '\n' + p.note;
+    if (room.text !== text) {
+      button.title = button.firstChild.textContent = p.name;
+      button.lastChild.textContent = p.note;
+      room.text = text;
+      room.size = null;
+    }
+    button.classList.toggle('active', p.active);
+  }
+
+  // Creates the room if it is missing or outgrown, then brings it up to date.
+  function populate(p) {
+    const { state, titles, first, instant } = latest;
+    let room = rooms.get(p.name);
+    const old = room && room.key !== p.key ? room : null;
+    const fresh = !room;
+    if (fresh || old) {
+      if (!templates.has(p.key)) templates.set(p.key, buildRoom(p.rows, p.theme));
+      room = { ...templates.get(p.key).spawn(small(), p.name), key: p.key, rows: p.rows, name: p.name };
+      rooms.set(p.name, room);
+      world.add(room.group);
+      if (old) {
+        // The team stays where it stands while its room grows or shrinks around it.
+        for (const person of people.values()) if (person.root.parent === old.group) room.group.add(person.root);
+        dropRoom(old);
+      }
+    }
+    room.seats = p.seats;
+    position(room, p);
+    if (room.active !== p.active) room.setActive(room.active = p.active);
+    nameplate(room, p);
+    const occupied = [];
+    const slots = new Map();
+    for (const agent of p.team) {
+      const index = p.seats.byId.get(agent.id);
+      occupied[index] = agent;
+      let person = people.get(agent.id);
+      if (person?.leaving) {
+        person.dispose();
+        person = null;
+      }
+      if (!person) {
+        person = new Person(agent, room.group, callbacks.select);
+        people.set(agent.id, person);
+      }
+      const kind = agent.status === 'idle' ? 'sofa' : placeOf(agent.tool);
+      const slot = slots.get(kind) || 0;
+      slots.set(kind, slot + 1);
+      person.update(state, agent, { title: titles.get(agent.id), selected: agent.id === selected, index, slot,
+        bossIndex: p.seats.byId.get('main:' + agent.sid) ?? 0, rows: p.rows, instant: instant || (fresh && !first) });
+    }
+    room.screens.forEach((s, j) => s.update(state, occupied[j], titles.get(occupied[j]?.id), small()));
+  }
+
+  // Many rooms take a while to build: spread them over frames, at least one in each.
+  function build(budget) {
+    const start = performance.now();
+    while (queue.length) {
+      populate(queue.shift());
+      if (performance.now() - start > budget) break;
+    }
   }
 
   function show(mode = 'room', instant = false) {
     hover = null;
+    if (!frame) return;
     const person = people.get(selected);
     if (!person || person.leaving) return rig.show(mode === 'tour' ? 'tour' : 'room', null, null, instant);
     const room = rooms.get(person.agent.project);
     rig.show(mode, person, room.screens[room.seats.byId.get(selected)], instant);
   }
 
+  // Lays the rooms out for the shape of the unobstructed area.
+  function arrange() {
+    const { spots } = fitGrid(plan.map((p) => p.rows), frame ?? { width: 16, height: 9, available: 9 });
+    plan.forEach((p, i) => {
+      places.set(p.name, spots[i].group.position);
+      const room = rooms.get(p.name);
+      if (room?.key === p.key) position(room, p);
+    });
+    const span = (axis) => {
+      const all = spots.map((s) => s.group.position[axis]);
+      return Math.max(...all) - Math.min(...all) + 19;
+    };
+    light(Math.max(span('x'), span('z')), plan.length === 1);
+  }
+
   function resize(reframe = true) {
+    if (!plan.length) return;
     const w = host.clientWidth, h = host.clientHeight;
-    if (!w || !h || !rooms.size) return;
-    const { left, top, bottom } = callbacks.insets();
-    frame = { fullWidth: w, height: h, left, top, bottom, width: Math.max(1, w - left), available: Math.max(1, h - top - bottom) };
-    if (canvas.style.width !== w + 'px' || canvas.style.height !== h + 'px') renderer.setSize(w, h);
-    labels.setSize(w, h);
-    rig.overview(rooms.values(), frame);
+    if (w && h) {
+      const { left, top, bottom } = callbacks.insets();
+      frame = { fullWidth: w, height: h, left, top, bottom, width: Math.max(1, w - left), available: Math.max(1, h - top - bottom) };
+      if (canvas.style.width !== w + 'px' || canvas.style.height !== h + 'px') renderer.setSize(w, h);
+      labels.setSize(w, h);
+    }
+    arrange();
+    // A hidden host keeps the last framing until it has a size again.
+    if (!w || !h) return;
+    rig.overview(plan.map((p) => ({ group: { position: places.get(p.name) }, rows: p.rows })), frame);
     if (reframe && rig.mode !== 'free') show(rig.mode, true);
   }
 
   function sync(state, view, instant = false) {
     const { agents, titles, projects, project, id } = view;
-    const first = !frame;
-    const switched = current !== project;
+    const first = !latest;
+    const previous = current;
+    const switched = !first && previous !== project;
     const wasSelected = selected;
+    const subject = people.get(selected);
     current = project;
     selected = id;
-    const multiple = projects.length > 1;
-    const plan = projects.map((name) => {
+    latest = { state, titles, first, instant };
+    plan = projects.map(({ name, active, note }) => {
       if (!assignments.has(name)) assignments.set(name, new Seats());
       const seats = assignments.get(name);
       const team = agents.filter((a) => a.project === name);
-      return { name, team, seats, rows: seats.update(team) };
+      const rows = seats.update(team), theme = themeOf(name);
+      return { name, active, note, team, seats, rows, theme, key: rows + ':' + theme };
     });
-    const layout = JSON.stringify(plan.map((p) => [p.name, p.rows]));
+    const names = new Set(plan.map((p) => p.name));
+    for (const name of assignments.keys()) if (!names.has(name) && !state.projects.has(name)) assignments.delete(name);
+    for (const [name, room] of rooms) {
+      if (names.has(name)) continue;
+      removePeople((person) => person.agent.project === name);
+      dropRoom(room);
+      rooms.delete(name);
+    }
+    // Drop whoever still exists but has no place in this view.
+    const teams = new Map(plan.flatMap((p) => p.team.map((a) => [a.id, p.name])));
+    removePeople((person) => state.agents.has(person.id) && teams.get(person.id) !== person.agent.project);
+
+    const layout = JSON.stringify([project === null, plan.map((p) => [p.name, p.rows])]);
     const changed = layout !== previousLayout;
     previousLayout = layout;
-    for (const name of assignments.keys()) if (!state.projects.has(name)) assignments.delete(name);
-    if (changed) {
-      for (const [name, room] of rooms) {
-        const planned = plan.find((p) => p.name === name);
-        if (!planned || room.rows !== planned.rows || room.small !== multiple) removeRoom(name);
-      }
-      for (const [rows, template] of templates) {
-        if (plan.some((p) => p.rows === rows)) continue;
-        disposeGroup(template.group);
-        templates.delete(rows);
-      }
-    }
+    // The room that stays through a change of view keeps its place on screen, then the camera flies.
+    const anchor = switched ? rooms.get(project ?? previous) : null;
+    const before = anchor?.group.position.clone();
+    if (changed) resize(false);
+    if (anchor) rig.shift(places.get(anchor.name).clone().sub(before));
+    if (switched) hover = hoverRoom = null;
 
-    const cols = Math.ceil(Math.sqrt(plan.length)), depth = frontOf(Math.max(...plan.map((p) => p.rows))) - BACK + 3;
-    const countZ = Math.ceil(plan.length / cols);
-    plan.forEach(({ name, team, seats, rows }, i) => {
-      const fresh = !rooms.has(name);
-      if (fresh) {
-        if (!templates.has(rows)) templates.set(rows, buildRoom(rows));
-        const room = { ...templates.get(rows).spawn(multiple), seats, rows, small: multiple };
-        if (multiple) {
-          const button = document.createElement('button');
-          button.className = 'tag room-name';
-          button.textContent = name;
-          button.onclick = () => callbacks.project(name);
-          room.nameplate = new T.CSS2DObject(button);
-          room.nameplate.position.set(0, 6.42, BACK);
-          room.group.add(room.nameplate);
-        }
-        rooms.set(name, room);
-        world.add(room.group);
-      }
-      const room = rooms.get(name);
-      room.group.position.set((i % cols - (cols - 1) / 2) * 19, 0, (Math.floor(i / cols) - (countZ - 1) / 2) * depth);
-      const occupied = [];
-      const slots = new Map();
-      for (const agent of team) {
-        const index = seats.byId.get(agent.id);
-        occupied[index] = agent;
-        let person = people.get(agent.id);
-        if (person?.leaving || (person && person.agent.project !== name)) {
-          person.dispose();
-          person = null;
-        }
-        if (!person) {
-          person = new Person(agent, room.group, callbacks.select);
-          people.set(agent.id, person);
-        }
-        const kind = agent.status === 'idle' ? 'sofa' : placeOf(agent.tool);
-        const slot = slots.get(kind) || 0;
-        slots.set(kind, slot + 1);
-        person.update(state, agent, { title: titles.get(agent.id), selected: agent.id === id, index, slot,
-          bossIndex: seats.byId.get('main:' + agent.sid) ?? 0, rows, instant: instant || (fresh && !first) });
-      }
-      room.screens.forEach((s, j) => s.update(state, occupied[j], titles.get(occupied[j]?.id)));
-      room.working = slots.has('servers');
-    });
+    queue = plan.filter((p) => !rooms.has(p.name)).sort((a, b) => b.active - a.active);
+    for (const p of plan) if (rooms.has(p.name)) populate(p);
+    build(60);
+    for (const [key, template] of templates) {
+      if (plan.some((p) => p.key === key)) continue;
+      disposeGroup(template.group);
+      templates.delete(key);
+    }
     for (const person of people.values()) {
       if (state.agents.has(person.id) || person.leaving) continue;
       person.leave(rooms.get(person.agent.project).rows);
     }
-    if (changed) {
-      light(Math.max(cols * 19, countZ * depth), singleView());
-      resize(false);
-    }
-    if (switched || first || (wasSelected && !id)) show('room', first || switched);
-    else if (changed && rig.mode !== 'free') show(rig.mode);
+
+    if (switched || first || (wasSelected && !id)) show('room', first || (switched && !anchor));
+    else if (rig.mode !== 'free' && (changed || (subject && subject !== people.get(id)))) show(rig.mode);
   }
 
-  const ray = new T.Raycaster(), cursor = new T.Vector2();
+  const ray = new T.Raycaster(), cursor = new T.Vector2(), point = new T.Vector3();
   function pick(e) {
     if (rig.mode === 'screen' || !frame) return null;
     const rect = canvas.getBoundingClientRect();
@@ -214,14 +305,30 @@ export function createScene(host, callbacks) {
     for (const person of people.values()) if (!person.leaving) objects.push(person.body);
     for (const room of rooms.values()) for (const s of room.screens) if (s.mesh.userData.agent) objects.push(s.mesh);
     const hit = ray.intersectObjects(objects)[0];
-    return hit && { id: hit.object.userData.agent, mode: hit.object.material.map ? 'screen' : 'agent' };
+    if (hit) return { id: hit.object.userData.agent, mode: hit.object.material.map ? 'screen' : 'agent' };
+    if (current !== null) return null;
+    let found = null, nearest = Infinity;
+    for (const room of rooms.values()) {
+      if (!room.name) continue;
+      for (const box of room.boxes) {
+        if (!ray.ray.intersectBox(box, point)) continue;
+        const distance = point.distanceToSquared(ray.ray.origin);
+        if (distance < nearest) {
+          nearest = distance;
+          found = { room: room.name };
+        }
+      }
+    }
+    return found;
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    touched = performance.now();
     press = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null;
     if (!press) rig.interrupt(true);
   });
   canvas.addEventListener('pointermove', (e) => {
+    touched = performance.now();
     if (e.buttons) {
       if (press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 5) {
         rig.interrupt(true);
@@ -231,33 +338,50 @@ export function createScene(host, callbacks) {
     }
     const hit = pick(e);
     hover = hit?.id;
+    hoverRoom = hit?.room;
     canvas.style.cursor = !hit ? 'grab' : hit.mode === 'screen' ? 'zoom-in' : 'pointer';
   });
-  canvas.addEventListener('pointerleave', () => { hover = null; });
+  canvas.addEventListener('pointerleave', () => { hover = hoverRoom = null; });
   canvas.addEventListener('pointercancel', () => { press = null; });
   canvas.addEventListener('pointerup', (e) => {
     if (!press || Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 5) return;
     press = null;
     const hit = pick(e);
-    if (hit) callbacks.select(hit.id, hit.mode);
+    if (hit?.room) callbacks.project(hit.room);
+    else if (hit) callbacks.select(hit.id, hit.mode);
   });
-  canvas.addEventListener('wheel', () => rig.interrupt(false), { passive: true });
+  canvas.addEventListener('wheel', () => {
+    touched = performance.now();
+    rig.interrupt(false);
+  }, { passive: true });
 
   const projected = new T.Vector3();
   function placeLabels() {
-    const occupied = [];
-    const sorted = [...people.values()];
-    const priority = (p) => Number(p.selected) * 4 + Number(p.id === hover) * 2 + Number(p.agent.status === 'permission');
-    sorted.sort((a, b) => priority(b) - priority(a));
-    for (const p of sorted) {
-      const active = p.agent.status === 'permission' || (showNames && priority(p) > 0);
-      p.ring.visible = !p.leaving && (p.selected || p.id === hover);
-      p.tag.visible = !p.leaving && rig.mode !== 'screen' && (active || (showNames && rig.mode !== 'agent' && (singleView() || p.agent.boss)));
-      if (!p.tag.visible) continue;
-      p.tag.getWorldPosition(projected).project(camera);
+    const taken = [];
+    // Reserves the screen area of a label, unless a more important one is already there.
+    const claim = (object, width, height) => {
+      object.getWorldPosition(projected).project(camera);
       const x = (1 + projected.x) * frame.fullWidth / 2, y = (1 - projected.y) * frame.height / 2;
-      if (occupied.some((o) => Math.abs(x - o.x) < 103 && Math.abs(y - o.y) < 29)) p.tag.visible = false;
-      else occupied.push({ x, y });
+      if (taken.some((o) => Math.abs(x - o.x) < (width + o.width) / 2 && Math.abs(y - o.y) < (height + o.height) / 2)) return false;
+      taken.push({ x, y, width, height });
+      return true;
+    };
+    const overview = current === null;
+    const priority = (p) => Number(p.agent.status === 'permission') * 8 + Number(p.selected) * 4 + Number(p.id === hover) * 2;
+    for (const p of [...people.values()].sort((a, b) => priority(b) - priority(a))) {
+      const wanted = p.agent.status === 'permission' || (showNames && (priority(p) > 0 || (!overview && rig.mode !== 'agent')));
+      p.ring.visible = !p.leaving && (p.selected || p.id === hover);
+      p.tag.visible = !p.leaving && rig.mode !== 'screen' && wanted && claim(p.tag, 103, 29);
+    }
+    const rank = (p) => Number(p.name === hoverRoom) * 2 + Number(p.active);
+    for (const { name } of [...plan].sort((a, b) => rank(b) - rank(a))) {
+      const room = rooms.get(name);
+      if (!room?.nameplate) continue;
+      const button = room.nameplate.element;
+      button.classList.toggle('hover', name === hoverRoom);
+      if (!room.size && button.offsetWidth) room.size = [button.offsetWidth + 4, button.offsetHeight + 2];
+      const [width, height] = room.size ?? [150, 40];
+      room.nameplate.visible = showNames && rig.mode !== 'screen' && claim(room.nameplate, width, height);
     }
   }
 
@@ -266,12 +390,14 @@ export function createScene(host, callbacks) {
   const green = new T.Color(0x55ffb9), blue = new T.Color(0x5ed7ff), off = new T.Color(0x174763);
   renderer.setAnimationLoop((now) => {
     if (!frame || document.hidden) { prev = 0; return; }
-    // A monitoring tab can stay open all day, including on 120 Hz displays.
-    const interval = effects || press ? 1000 / 60 : 1000 / 30;
+    // A monitoring tab can stay open all day, including on 120 Hz displays. Half the rate while all is still.
+    const moving = rig.moving || press || now - touched < 1500 || [...people.values()].some((p) => p.path.length);
+    const interval = moving ? 1000 / 60 : 1000 / 30;
     if (prev && now - prev < interval - 0.6) return;
     const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 1 / 60;
     prev = now;
     if (effects) clock += dt;
+    if (queue.length) build(12);
     const particles = effects && rig.mode !== 'screen';
     for (const [id, person] of people) {
       if (!person.step(dt, particles)) {
@@ -286,17 +412,19 @@ export function createScene(host, callbacks) {
     motes.position.y = Math.sin(clock * 0.51) * 0.39;
     blink += dt;
     for (const room of rooms.values()) {
-      if (room.nameplate) room.nameplate.visible = showNames;
       room.windows.visible = camera.position.z > room.group.position.z + BACK + 0.37;
       room.left.visible = camera.position.x > room.group.position.x - HALF_WIDTH + 0.31;
       room.globe.rotation.y = clock * 0.47;
       room.globe.position.y = 2.05 + Math.sin(clock * 1.9) * 0.082;
-      if (effects && blink > 0.22) {
-        for (let i = 0; i < room.lamps.count; i++) {
-          room.lamps.setColorAt(i, Math.random() < (room.working ? 0.46 : 0.1) ? off : i % 3 ? green : blue);
-        }
-        room.lamps.instanceColor.needsUpdate = true;
+      if (!effects) continue;
+      room.pulse(clock);
+      // Server lamps blink where agents work, and in a room seen alone.
+      if (blink <= 0.22 || (rooms.size > 1 && !room.active)) continue;
+      const busy = [...people.values()].some((p) => p.root.parent === room.group && placeOf(p.agent.tool) === 'servers');
+      for (let i = 0; i < room.lamps.count; i++) {
+        room.lamps.setColorAt(i, Math.random() < (busy ? 0.46 : 0.1) ? off : i % 3 ? green : blue);
       }
+      room.lamps.instanceColor.needsUpdate = true;
     }
     if (blink > 0.22) blink = 0;
     placeLabels();

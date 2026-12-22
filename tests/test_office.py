@@ -9,7 +9,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,8 +37,11 @@ class OfficeCase(unittest.TestCase):
         return json.loads(self.log.read_text(encoding="utf-8").splitlines()[-1])
 
     def server(self):
-        os.environ["OFFICE_DIR"] = str(self.root / "office")
-        self.addCleanup(os.environ.pop, "OFFICE_DIR", None)
+        env = patch.dict(os.environ, {
+            "OFFICE_DIR": str(self.root / "office"), "CLAUDE_CONFIG_DIR": str(self.root / "claude"),
+        })
+        env.start()
+        self.addCleanup(env.stop)
         spec = importlib.util.spec_from_file_location("office_server", OFFICE / "server.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -140,6 +145,102 @@ class LogReader(OfficeCase):
 
     def test_no_log_yet(self) -> None:
         self.assertEqual(self.server().Tail().read(), [])
+
+
+class Projects(OfficeCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.office = self.server()
+        # The test folder is itself temporary: exclude stand-ins inside it instead.
+        for name, value in [("HOME", self.root / "home"), ("TEMP_ROOTS", [str(self.root / "temp")])]:
+            patcher = patch.object(self.office, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def folder(self, path: str) -> Path:
+        (self.root / path).mkdir(parents=True, exist_ok=True)
+        return self.root / path
+
+    def transcript(self, key: str, *lines: object, mtime: int = 1000, name: str = "a") -> Path:
+        file = self.folder(f"claude/projects/{key}") / f"{name}.jsonl"
+        file.write_text("".join(
+            (line if isinstance(line, str) else json.dumps({"cwd": str(line)})) + "\n" for line in lines
+        ), encoding="utf-8")
+        os.utime(file, (mtime, mtime))
+        return file
+
+    def names(self) -> list[str]:
+        return [p["name"] for p in self.office.discover()]
+
+    def test_subfolder_and_deleted_worktree_belong_to_the_repository(self) -> None:
+        self.folder("home/shop/.git")
+        self.transcript("a", self.folder("home/shop/src"), mtime=2000)
+        self.transcript("b", self.root / "home/shop/.claude/worktrees/gone/src", mtime=3000)
+        self.assertEqual(self.office.discover(), [{"name": "shop", "last": 3_000_000}])
+
+    def test_temporary_private_and_missing_folders_are_skipped(self) -> None:
+        for key, path in enumerate(["home", "temp/x", "home/.claude/x", "home/Library/x"]):
+            self.transcript(str(key), self.folder(path))
+        self.transcript("parent", self.root)
+        self.transcript("root", Path("/"))
+        self.transcript("missing", self.root / "home/missing")
+        (self.root / "home/link").symlink_to(self.root / "temp/x")
+        self.transcript("link", self.root / "home/link")
+        self.assertEqual(self.names(), [])
+
+    def test_broken_lines_and_files_are_tolerated(self) -> None:
+        self.transcript(
+            "a", "not json", "[1]", '{"cwd": 5}', '{"cwd": "relative"}', "x" * 100_000,
+            self.folder("home/shop"),
+        )
+        self.transcript("b", '{"cwd": "/\\u0000"}')
+        self.folder("claude/projects/c/d.jsonl")
+        (self.root / "claude/projects/stray").write_text("")
+        self.assertEqual(self.names(), ["shop"])
+
+    def test_newest_transcript_with_a_cwd_names_the_folder(self) -> None:
+        self.transcript("a", self.folder("home/old"), mtime=1000, name="old")
+        self.transcript("a", self.folder("home/new"), mtime=2000, name="new")
+        self.transcript("a", '{"type": "summary"}', mtime=3000, name="empty")
+        self.assertEqual(self.office.discover(), [{"name": "new", "last": 3_000_000}])
+
+    def test_most_recent_first_and_only_the_name_is_sent(self) -> None:
+        for key, mtime in [("one", 1000), ("three", 3000), ("two", 2000)]:
+            self.transcript(key, self.folder(f"home/{key}"), mtime=mtime)
+        self.assertEqual(self.names(), ["three", "two", "one"])
+        self.assertEqual(set(self.office.discover()[0]), {"name", "last"})
+
+    def test_scan_is_shared_until_it_expires(self) -> None:
+        self.assertEqual(self.office.projects(), [])
+        self.transcript("a", self.folder("home/shop"))
+        self.assertEqual(self.office.projects(), [])
+        with patch.object(self.office, "SCAN_SECONDS", 0):
+            self.assertEqual([p["name"] for p in self.office.projects()], ["shop"])
+
+    def test_stream_sends_projects_then_backlog_then_changes(self) -> None:
+        self.transcript("a", self.folder("home/shop"))
+        patcher = patch.object(self.office, "SCAN_SECONDS", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        server = self.office.Server(("127.0.0.1", 0), self.office.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        conn = HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/events")
+        response = conn.getresponse()
+        self.addCleanup(response.close)
+
+        def message() -> tuple[str, list]:
+            event, data, _ = (response.readline().decode() for _ in range(3))
+            return event.split()[1], json.loads(data.partition(" ")[2])
+
+        self.assertEqual(message(), ("projects", [{"name": "shop", "last": 1_000_000}]))
+        self.assertEqual(message(), ("backlog", []))
+        self.transcript("b", self.folder("home/blog"), mtime=2000)
+        event, rooms = message()
+        self.assertEqual((event, [r["name"] for r in rooms]), ("projects", ["blog", "shop"]))
 
 
 if __name__ == "__main__":

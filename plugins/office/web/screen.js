@@ -73,27 +73,47 @@ export function monitorFrame(batch, x, z) {
   return center;
 }
 
+const screenMap = (scale, data) => texture(W * scale, H * scale, (c) => {
+  c.scale(scale, scale);
+  draw(c, data);
+});
+// Every empty seat of every room shows the same picture.
+let blank;
+
 export function monitor(parent, center, small) {
-  const scale = small ? 0.25 : 1;
-  const map = texture(W * scale, H * scale, (c) => {
-    c.scale(scale, scale);
-    draw(c, null);
-  });
-  const mesh = panel(parent, map, WIDTH, WIDTH * H / W, 0, 0, 0);
+  blank ??= screenMap(0.25, null);
+  const mesh = panel(parent, blank, WIDTH, WIDTH * H / W, 0, 0, 0);
   mesh.rotation.copy(rotation);
   mesh.position.copy(center).addScaledVector(normal, 0.073);
   // Do not upload a fresh texture for every seat whenever one agent sends a hook.
-  let previous = '';
+  let previous = '', own;
   return {
     mesh, normal,
-    update(state, agent, title) {
+    update(state, agent, title, tiny = small) {
       const action = agent && caption(state, agent);
-      const key = agent ? JSON.stringify([agent.id, agent.last, agent.task, agent.model, action, title, agent.log.slice(-5)]) : '';
+      const key = agent ? JSON.stringify([tiny, agent.id, agent.last, agent.task, agent.model, action, title, agent.log.slice(-5)]) : '';
       if (key === previous) return;
       previous = key;
       mesh.userData.agent = agent?.id;
-      draw(map.image.getContext('2d'), agent && { agent, title, action });
-      map.needsUpdate = true;
+      const scale = tiny ? 0.25 : 1;
+      // A canvas lives only while someone sits here, at the resolution of the current view.
+      if (own && (!agent || own.image.width !== W * scale)) {
+        own.dispose();
+        own = null;
+      }
+      if (agent) {
+        const data = { agent, title, action };
+        if (own) {
+          draw(own.image.getContext('2d'), data);
+          own.needsUpdate = true;
+        } else own = screenMap(scale, data);
+      }
+      mesh.material.map = own ?? blank;
+    },
+    dispose() {
+      own?.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
     },
   };
 }

@@ -19,7 +19,19 @@ const team = [
   ]],
 ];
 
-export function startDemo(emit) {
+// Made-up projects where nobody works now: name and hours since the last work.
+const quiet = [
+  ['landing', 2], ['mobile-app', 6], ['billing', 26], ['docs', 49], ['design-system', 75], ['analytics', 122],
+  ['auth-service', 200], ['telegram-bot', 320], ['search-indexer-with-a-very-long-name', 400], ['infra', 650],
+  ['old-blog', 1000], ['experiments', 2200],
+];
+const live = ['claude-team', 'web-client', 'api-service'];
+
+/** `list` gets what the server sends as `event: projects`. */
+export function startDemo(emit, list) {
+  const now = Date.now();
+  list([...live.map((name) => ({ name, last: now })),
+    ...quiet.map(([name, hours]) => ({ name, last: now - hours * 3_600_000 }))]);
   let n = 0;
   async function session(project, jobs, cycle) {
     const sid = 'demo-' + project;

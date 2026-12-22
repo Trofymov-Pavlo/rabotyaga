@@ -1,14 +1,20 @@
 import { apply, caption, clock, createState, duration, expire, modelName, nameOf } from './state.js';
 import { createScene } from './scene.js';
 import { startDemo } from './demo.js';
-import { $, el, icon, label, notice, setup, setupRecording } from './ui.js';
+import { $, el, icon, label, mark, notice, redraw, setup, setupRecording } from './ui.js';
+import { ago, arrange, catalog, defaults, inOrder, noteOf, readSettings, visible, writeSettings } from './rooms.js';
 
 setup();
 const demo = new URLSearchParams(location.search).has('demo');
 const compact = matchMedia('(max-width: 800px)');
 let state = createState();
-let project, selected, list = [], names = [], titles = new Map(), expanded = false;
-let scene, mode = 'room', dirty = false, autoProject = true;
+let project = null, selected, list = [], names = [], titles = new Map(), expanded = false;
+let scene, mode = 'room', dirty = false;
+let storage;
+try { storage = localStorage; } catch { /* blocked: settings live until reload */ }
+let settings = readSettings(storage);
+// The server list of projects, all rooms, those the settings let through, and their fixed order.
+let server = null, rooms = [], shown = [], order = [], ready = false, opened = false;
 let collapsed = compact.matches;
 
 function insets() {
@@ -48,7 +54,8 @@ function select(id, target = 'agent') {
   scene?.show(target);
 }
 
-function reset() {
+/** Leaves the selected agent and looks at the whole room. */
+function deselect() {
   const wasSelected = selected;
   selected = null;
   if (wasSelected) render();
@@ -57,9 +64,16 @@ function reset() {
   scene?.show('room');
 }
 
+const hasOverview = () => project !== null && shown.some((r) => r.name !== project);
+
+/** One step back: from an agent to its room, from a room to all projects. */
+function back() {
+  if (!selected && hasOverview()) changeProject(null);
+  else deselect();
+}
+
 function changeProject(name) {
   project = name;
-  autoProject = false;
   selected = null;
   closePicker();
   if (compact.matches) setCollapsed(true);
@@ -68,25 +82,78 @@ function changeProject(name) {
 }
 
 function closePicker() {
+  if ($('projects').contains(document.activeElement)) $('picker').focus({ preventScroll: true });
   $('projects').hidden = true;
   $('picker').setAttribute('aria-expanded', false);
 }
 
+function openSettings(open) {
+  if (open) closePicker();
+  else if ($('settings').contains(document.activeElement)) $('gear').focus({ preventScroll: true });
+  $('settings').hidden = !open;
+  $('gear').setAttribute('aria-expanded', open);
+  if (!open) return;
+  renderSettings();
+  $('filters').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+}
+
+function changeSettings(next) {
+  // A new filter sorts the rooms again. The eye of one room must not move the rows under the pointer.
+  if (next.filter !== settings.filter) order = [];
+  settings = next;
+  writeSettings(storage, settings);
+  render();
+  if (project !== null && !shown.some((r) => r.name === project)) changeProject(null);
+}
+
+function renderSettings() {
+  for (const node of $('filters').children) node.setAttribute('aria-pressed', node.dataset.filter === settings.filter);
+  const now = Date.now();
+  const items = inOrder(rooms, order).map((r) => ({
+    name: r.name, active: r.active, note: noteOf(r, now),
+    on: !settings.hidden.includes(r.name), out: !shown.includes(r),
+  }));
+  redraw($('toggles'), items, () => items.map(({ name, active, note, on, out }) => {
+    const eye = el('button', {
+      className: 'eye',
+      onclick: () => changeSettings({ ...settings,
+        hidden: on ? [...settings.hidden, name] : settings.hidden.filter((n) => n !== name) }),
+    }, icon(on ? 'eye' : 'eyeOff'));
+    eye.dataset.key = name;
+    eye.setAttribute('aria-pressed', on);
+    label(eye, 'Показывать комнату ' + name);
+    return el('li', { className: [out ? 'out' : '', active ? 'active' : ''].join(' ') },
+      mark(name), el('span', { title: name }, name), el('small', {}, note), eye);
+  }));
+  $('showAll').disabled = settings.filter === 'all' && !settings.hidden.length;
+}
+
 function renderProjects(agents) {
-  $('project').textContent = project ?? (names.length ? 'Все проекты' : 'Проекты');
-  $('picker').disabled = names.length < 2;
-  $('picker').lastElementChild.hidden = names.length < 2;
-  const choices = [null, ...names];
-  const buttons = choices.map((name) => {
-    const count = name == null ? agents.length : agents.filter((a) => a.project === name).length;
-    const item = el('button', { className: 'item', onclick: () => changeProject(name) },
-      icon(name == null ? 'layers' : 'folder'), el('span', {}, name ?? 'Все проекты'), el('small', {}, String(count)));
-    item.setAttribute('aria-current', name === project);
-    return item;
+  $('project').textContent = project ?? (rooms.length ? 'Все проекты' : 'Проекты');
+  $('picker').title = project ?? '';
+  const choices = inOrder(rooms, order).filter((r) => r.name === project || shown.includes(r));
+  const hidden = rooms.length - shown.length;
+  const useless = !hidden && (!choices.length || (choices.length === 1 && choices[0].name === project));
+  $('picker').disabled = useless;
+  $('picker').lastElementChild.hidden = useless;
+  if (useless) closePicker();
+  const now = Date.now();
+  const total = agents.filter((a) => shown.some((r) => r.name === a.project)).length;
+  const items = [{ name: null, note: String(total) },
+    ...choices.map((r) => ({ name: r.name, note: r.active ? String(r.agents) : ago(r.last, now), active: r.active }))];
+  redraw($('projects'), [project, hidden, items], () => {
+    const buttons = items.map(({ name, note, active }) => {
+      const item = el('button', { className: active ? 'item active' : 'item', title: name ?? '', onclick: () => changeProject(name) },
+        name == null ? icon('layers') : mark(name), el('span', {}, name ?? 'Все проекты'), el('small', {}, note));
+      item.dataset.key = name ?? '';
+      item.setAttribute('aria-current', name === project);
+      return item;
+    });
+    if (!hidden) return buttons;
+    const more = el('button', { className: 'item more', onclick: () => openSettings(true) }, `Скрыто комнат: ${hidden}`);
+    more.dataset.key = '\n';
+    return [...buttons, more];
   });
-  const focused = [...$('projects').children].indexOf(document.activeElement);
-  $('projects').replaceChildren(...buttons);
-  if (focused >= 0) buttons[focused]?.focus({ preventScroll: true });
 }
 
 function row(agent) {
@@ -102,16 +169,43 @@ function row(agent) {
   return button;
 }
 
+function vacantText() {
+  const room = rooms.find((r) => r.name === project);
+  if (!room) return rooms.length ? 'Сейчас никто не работает.' : '';
+  const when = ago(room.last, Date.now());
+  const who = state.workers.get(project);
+  return 'Сейчас тут никого.' + (when ? ` Последняя работа: ${when}.` : '')
+    + (who ? ` Последним тут был ${nameOf(who)} (${modelName(who)}).` : '');
+}
+
 function renderTeam() {
-  const focused = document.activeElement?.dataset.key;
-  const rows = project != null ? list.map(row) : names.flatMap((name) => [
-    el('button', { className: 'group', onclick: () => changeProject(name) }, icon('folder'), name),
-    ...list.filter((a) => a.project === name).map(row),
-  ]);
-  $('people').replaceChildren(...rows);
-  if (focused) rows.find((n) => n.dataset.key === focused)?.focus({ preventScroll: true });
+  const overview = project === null;
+  const busy = overview ? shown.filter((r) => r.active) : [];
+  const now = Date.now();
+  const quiet = overview ? shown.filter((r) => !r.active).map((r) => ({ name: r.name, note: ago(r.last, now) })) : [];
+  const data = [project, busy.map((r) => r.name),
+    list.map((a) => [a.id, a.project, titles.get(a.id), a.model, a.status, caption(state, a), a.task])];
+  redraw($('people'), data, () => (!overview ? list.map(row) : busy.flatMap(({ name }) => {
+    const group = el('button', { className: 'group', title: name, onclick: () => changeProject(name) },
+      mark(name), el('span', {}, name));
+    group.dataset.key = 'room:' + name;
+    return [group, ...list.filter((a) => a.project === name).map(row)];
+  })));
+  redraw($('quiet'), quiet, () => quiet.map(({ name, note }) => {
+    const item = el('button', { className: 'item', title: name, onclick: () => changeProject(name) },
+      mark(name), el('span', {}, name), el('small', {}, note));
+    item.dataset.key = 'room:' + name;
+    return item;
+  }));
+  $('agentsHeading').hidden = !list.length;
   $('count').textContent = list.length;
-  $('empty').hidden = list.length > 0;
+  $('quietHeading').hidden = !quiet.length;
+  $('quietCount').textContent = quiet.length;
+  const nothing = overview && rooms.length > 0 && !shown.length;
+  const vacant = !ready || list.length ? '' : nothing ? 'По этим настройкам комнат нет.' : overview && !quiet.length ? '' : vacantText();
+  $('vacant').textContent = vacant;
+  $('vacant').hidden = !vacant;
+  $('empty').hidden = !ready || rooms.length > 0;
   $('events').disabled = !list.length;
 }
 
@@ -143,11 +237,17 @@ function renderHistory(agent) {
 
 function render(instant = false) {
   const agents = [...state.agents.values()].sort((a, b) => b.boss - a.boss || a.since - b.since);
-  names = [...state.projects.keys()];
-  if (autoProject || (project !== null && !state.projects.has(project))) {
-    if (!agents.some((a) => a.project === project)) project = agents[0]?.project ?? names[0];
+  const now = Date.now();
+  rooms = ready ? catalog(server, state) : [];
+  order = arrange(rooms, order);
+  shown = visible(inOrder(rooms, order), settings, now);
+  if (ready && !opened) {
+    opened = true;
+    project = shown.length === 1 ? shown[0].name : null;
   }
-  list = project == null ? agents : agents.filter((a) => a.project === project);
+  if (project !== null && !rooms.some((r) => r.name === project)) project = null;
+  const names = new Set(shown.map((r) => r.name));
+  list = agents.filter((a) => (project == null ? names.has(a.project) : a.project === project));
   titles = new Map();
   const keyOf = (a) => JSON.stringify([a.project, nameOf(a)]);
   const totals = new Map(), seen = new Map();
@@ -172,7 +272,14 @@ function render(instant = false) {
   if (agent) renderCard(agent);
   else renderTeam();
   renderHistory(agent);
-  const projects = project === null && names.length ? names : [project ?? ''];
+  if (!$('settings').hidden) renderSettings();
+  $('noRooms').hidden = !(project === null && rooms.length && !shown.length);
+  label($('reset'), !selected && hasOverview() ? 'Все проекты' : project === null ? 'Весь офис' : 'Вся комната');
+  if (!ready) return;
+  const inView = project === null ? shown : rooms.filter((r) => r.name === project);
+  const projects = inView.length
+    ? inView.map((r) => ({ name: r.name, active: r.active, note: noteOf(r, now) }))
+    : [{ name: '', active: false, note: '' }];
   scene?.sync(state, { agents: list, titles, projects, project, id: selected }, instant);
 }
 
@@ -199,12 +306,12 @@ function setupScene() {
   $('in').onclick = () => scene.zoom(1.26);
   $('out').onclick = () => scene.zoom(1 / 1.26);
   $('zoom').onclick = () => scene.show(mode === 'free' ? 'room' : mode);
-  $('reset').onclick = reset;
+  $('reset').onclick = back;
   $('agent').onclick = () => scene.show('agent');
   $('screen').onclick = () => scene.show('screen');
   $('tour').onclick = () => {
     const active = mode === 'tour';
-    reset();
+    deselect();
     if (!active) scene.show('tour');
   };
 }
@@ -212,19 +319,29 @@ function setupScene() {
 setCollapsed(collapsed);
 if (document.createElement('canvas').getContext('webgl2')) setupScene();
 else {
-  for (const selector of ['#camera', '.tools', '.switch']) document.querySelector(selector).hidden = true;
+  for (const node of document.querySelectorAll('#camera, #names, #effects, .tools .divider, #card .switch')) node.hidden = true;
   $('noGL').hidden = false;
   setCollapsed(false);
 }
+$('gear').onclick = () => openSettings($('settings').hidden);
+for (const node of $('filters').children) node.onclick = () => changeSettings({ ...settings, filter: node.dataset.filter });
+$('showAll').onclick = $('restore').onclick = () => {
+  changeSettings(defaults());
+  // Both buttons stop being usable now: keep the keyboard somewhere sensible.
+  if (!$('settings').hidden) $('filters').firstElementChild.focus({ preventScroll: true });
+  else $('gear').focus({ preventScroll: true });
+};
 $('picker').onclick = () => {
+  openSettings(false);
   $('projects').hidden = !$('projects').hidden;
   $('picker').setAttribute('aria-expanded', !$('projects').hidden);
 };
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#projects, #picker')) closePicker();
+  if (!e.target.closest('#settings, #gear')) openSettings(false);
 });
 $('collapse').onclick = () => setCollapsed(!collapsed);
-$('back').onclick = reset;
+$('back').onclick = deselect;
 $('prev').onclick = () => move(-1);
 $('next').onclick = () => move(1);
 $('events').onclick = () => {
@@ -247,17 +364,21 @@ document.addEventListener('fullscreenchange', () => {
 compact.addEventListener('change', () => setCollapsed(compact.matches && !selected));
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (!$('settings').hidden) {
+    if (event.key === 'Escape') openSettings(false);
+    return;
+  }
   switch (event.key) {
     case 'Escape':
       if (!$('projects').hidden) closePicker();
       else if (mode === 'screen') scene.show('agent');
-      else reset();
+      else back();
       break;
     case 'ArrowLeft': move(-1); break;
     case 'ArrowRight': move(1); break;
     case '+': case '=': scene?.zoom(1.26); break;
     case '-': scene?.zoom(1 / 1.26); break;
-    case '0': reset(); break;
+    case '0': back(); break;
   }
 });
 
@@ -279,7 +400,8 @@ if (demo) {
   $('source').href = '?live';
   $('source').replaceChildren('В эфир', icon('arrow'));
   $('source').title = 'Показать реальные сессии Claude Code';
-  startDemo(receive);
+  startDemo(receive, (projects) => { server = projects; });
+  ready = true;
   render(true);
 } else {
   const source = new EventSource('/events');
@@ -287,9 +409,14 @@ if (demo) {
     state = createState();
     for (const event of JSON.parse(message.data)) apply(state, event);
     expire(state, Date.now());
-    if (!state.agents.size && compact.matches) setCollapsed(false);
+    ready = true;
     status('В эфире');
     render(true);
+    if (!rooms.length && compact.matches) setCollapsed(false);
+  });
+  source.addEventListener('projects', (message) => {
+    server = JSON.parse(message.data);
+    if (ready) receive([]);
   });
   source.addEventListener('message', (message) => receive(JSON.parse(message.data)));
   source.addEventListener('error', () => {
