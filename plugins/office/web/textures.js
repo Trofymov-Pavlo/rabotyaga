@@ -121,7 +121,8 @@ export function floorMap(rows) {
     }
     for (let z = BACK; z < front; z += 1.1) radial(c, -7.9, z, 1.85, '#140b22cf');
     for (let x = -8; x < 9; x += 1.7) radial(c, x, BACK, 2.6, '#282655bb');
-    for (const [x, z] of [[7.3, -5.3], [5.66, -5.3], [7.45, 0.6], [7.38, front - 0.88], [-6.9, front - 0.86], [2.95, -5.5]]) {
+    for (const [x, z] of [[7.3, -5.55], [5.66, -5.55], [7.45, 0.6], [7.12, front - 0.98], [-6.93, front - 0.74],
+      [2.95, BACK + 1.34], [-5.38, -5.31], [1.02, -5.45]]) {
       radial(c, x, z, 1.74, '#140d29ee');
     }
   });
