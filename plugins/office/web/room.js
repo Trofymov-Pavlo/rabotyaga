@@ -347,15 +347,17 @@ export function buildRoom(rows, theme = 0) {
       glowPlane.material = under;
       for (const mesh of [room.getObjectByName('edge'), ...beacons]) mesh.material = edge;
       const lamps = room.getObjectByName('lights');
-      let active = false;
+      let active = false, strength = 1;
       // Working rooms carry an accent halo and a lit platform band; the others only a soft underglow.
-      const setActive = (value) => {
+      // `loud` adds what must be seen from far away; up close it would be too much.
+      const setActive = (value, loud = small) => {
         active = !!value;
-        for (const mesh of beacons) mesh.visible = active;
+        for (const mesh of beacons) mesh.visible = active && loud;
         glowPlane.scale.setScalar(active ? 1.07 : 1);
         // Additive and above 1: the halo of a working room saturates.
-        under.color.copy(active ? accent : idleGlow).multiplyScalar(active ? 1.5 : 1);
-        under.opacity = active ? 1 : 0.7;
+        under.color.copy(active ? accent : idleGlow).multiplyScalar(active && loud ? 1.5 : 1);
+        strength = loud ? 1 : 0.6;
+        under.opacity = active ? strength : 0.7;
         edge.color.copy(active ? accent : idleEdge);
       };
       setActive(false);
@@ -365,7 +367,7 @@ export function buildRoom(rows, theme = 0) {
         pulse(clock) {
           if (!active) return;
           const k = 0.5 + 0.5 * Math.sin(clock * 2);
-          under.opacity = 0.7 + 0.3 * k;
+          under.opacity = strength * (0.7 + 0.3 * k);
           edge.color.copy(accent).lerp(white, 0.3 * k);
         },
         dispose() {

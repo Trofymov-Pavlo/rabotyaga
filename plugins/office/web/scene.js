@@ -165,7 +165,12 @@ export function createScene(host, callbacks) {
     }
     room.seats = p.seats;
     position(room, p);
-    if (room.active !== p.active) room.setActive(room.active = p.active);
+    room.active = p.active;
+    const highlight = `${p.active} ${small()}`;
+    if (room.highlight !== highlight) {
+      room.highlight = highlight;
+      room.setActive(p.active, small());
+    }
     nameplate(room, p);
     const occupied = [];
     const slots = new Map();
@@ -281,7 +286,9 @@ export function createScene(host, callbacks) {
     queue = plan.filter((p) => !rooms.has(p.name)).sort((a, b) => b.active - a.active);
     for (const p of plan) if (rooms.has(p.name)) populate(p);
     build(60);
+    // Unused templates make the way back to the overview instant, so keep some.
     for (const [key, template] of templates) {
+      if (templates.size <= 16) break;
       if (plan.some((p) => p.key === key)) continue;
       disposeGroup(template.group);
       templates.delete(key);
