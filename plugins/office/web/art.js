@@ -2,6 +2,17 @@ import * as T from './vendor/three.js';
 
 export const PALETTE = { opus: '#ff875e', sonnet: '#8e8aff', haiku: '#47dec2', fable: '#ff80bd', other: '#a0bdd7' };
 export const hash = (text) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// Every project keeps the same look on every visit: its name picks the theme.
+export const THEMES = [
+  { accent: '#ff8d64', sofa: 0xdf643c, cushion: 0xf48352, wall: 0x92573e, rug: '#222843', line: '#6184ab', sky: 'dusk' },
+  { accent: '#4fe3c1', sofa: 0x1f7f78, cushion: 0x35a598, wall: 0x3f6660, rug: '#17323b', line: '#4fa39c', sky: 'night' },
+  { accent: '#a493ff', sofa: 0x5b4bb0, cushion: 0x7b6ad6, wall: 0x54467d, rug: '#29234a', line: '#8577cf', sky: 'dusk' },
+  { accent: '#ffc766', sofa: 0xb57a26, cushion: 0xdc9f42, wall: 0x7d5a32, rug: '#33291f', line: '#b1925b', sky: 'dawn' },
+  { accent: '#ff86b4', sofa: 0xa93f69, cushion: 0xd0608b, wall: 0x7a4058, rug: '#371f36', line: '#b56a92', sky: 'dawn' },
+  { accent: '#64b9ff', sofa: 0x2b62a3, cushion: 0x4a88cc, wall: 0x3c5777, rug: '#1a2b47', line: '#5b8fc4', sky: 'night' },
+];
+export const themeOf = (name) => hash(name) % THEMES.length;
+
 export function random(seed) {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
