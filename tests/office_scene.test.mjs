@@ -216,3 +216,37 @@ test('couriers drive from room to room without leaving the storey', async (t) =>
   assert.ok(seen.size > 3);
   storey.dispose();
 });
+
+test('idle architects do not sink into the sofa or into each other', async (t) => {
+  const element = () => ({ ...fakeCanvas(), style: {}, append() {}, setAttribute() {}, remove() {}, lastChild: {} });
+  globalThis.document = { createElement: element };
+  t.after(() => { delete globalThis.document; });
+  const { Person } = await import('../plugins/office/web/agent.js');
+  const state = createState(), group = new T.Group();
+  const boxes = Array.from({ length: 4 }, (_, slot) => {
+    apply(state, { ev: 'SessionStart', t: 1, sid: 's' + slot, project: 'shop' });
+    const agent = { ...state.agents.get('main:s' + slot), status: 'idle' };
+    const person = new Person(agent, group, () => {});
+    person.update(state, agent, { title: '', selected: false, index: slot, slot, bossIndex: 0, rows: 2, gate: lift(2, -20, 7.8), instant: true });
+    for (let i = 0; i < 120; i++) person.step(1 / 60, false);
+    group.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(person.body, true);
+    if (slot < 2) {
+      assert.ok(person.spot.sit);
+      // The cushions end at 1.35: the helmet may lean over them. In front of -6.33 the feet hang free.
+      let back = 0, low = 9;
+      person.body.traverse(({ geometry, matrixWorld }) => {
+        const points = geometry?.attributes.position;
+        for (let i = 0; i < (points?.count ?? 0); i++) {
+          const v = new T.Vector3().fromBufferAttribute(points, i).applyMatrix4(matrixWorld);
+          if (v.y < 1.35) back = Math.min(back, v.x);
+          if (v.x < -6.33) low = Math.min(low, v.y);
+        }
+      });
+      assert.ok(back > -7.2, 'the back rests on the cushions: ' + back);
+      assert.ok(low > 0.48, 'the legs lie on the seat: ' + low);
+    }
+    return box;
+  });
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.ok(!a.intersectsBox(b))));
+});
