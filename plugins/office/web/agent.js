@@ -108,6 +108,7 @@ export class Person {
     this.errands = [];
     this.rest = 0;
     this.pause = 0;
+    this.raised = 0;
   }
 
   update(state, agent, { title, selected, index, slot, bossIndex, rows, gate, instant }) {
@@ -225,19 +226,23 @@ export class Person {
   pose(dt) {
     const walking = this.path.length > 0;
     const sitting = !walking && this.spot.sit;
+    // The sofa is higher and deeper than an office chair: sit on top of it, with the legs straight.
+    const sofa = this.spot.sit && this.spot.key.startsWith('sofa');
+    const height = sofa && this.path.length < 2 ? 0.6 / this.root.scale.y - 0.503 : sitting ? 0.044 : 0;
+    this.raised += (height - this.raised) * Math.min(1, dt * 9);
     const { status } = this.agent;
     const swing = walking ? Math.sin(this.phase * 10) * 0.71 : 0;
     const busy = !walking && (status === 'tool' || status === 'thinking');
     const tap = busy ? Math.sin(this.phase * 16) * 0.17 : 0;
     const lift = status === 'permission' && !walking;
     const carry = this.task.visible = walking && this.errands.length > 0;
-    this.legs.forEach((leg, i) => ease(leg, sitting ? -1.32 : i ? -swing : swing, dt));
+    this.legs.forEach((leg, i) => ease(leg, sitting ? sofa ? -1.52 : -1.32 : i ? -swing : swing, dt));
     this.arms.forEach((arm, i) => {
       if (lift && i === 1) ease(arm, -2.91 + Math.sin(this.phase * 6) * 0.2, dt);
       else if (carry || busy) ease(arm, -1.28 + (i ? tap : -tap), dt);
       else ease(arm, i ? swing : -swing, dt);
     });
-    this.body.position.y = walking ? Math.abs(swing) * 0.114 : Math.sin(this.phase * 2.3) * 0.016 + (sitting ? 0.044 : 0);
+    this.body.position.y = this.raised + (walking ? Math.abs(swing) * 0.114 : Math.sin(this.phase * 2.3) * (sofa ? 0.006 : 0.016));
     this.head.rotation.x = busy ? 0.13 + tap * 0.23 : 0.02 + Math.sin(this.phase * 1.4) * 0.06;
     const desk = sitting && this.spot.key.startsWith('desk');
     const glance = desk ? status === 'idle' ? -1.49 : -0.48 * (1 + Math.cos(this.phase * 0.89)) ** 2 / 1.6 : 0;

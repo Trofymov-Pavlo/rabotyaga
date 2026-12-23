@@ -82,7 +82,13 @@ export function place(kind, n) {
     case 'library': return spot(-6.44 + row(4), -4.96 + (n % 4) * 1.14, -Math.PI / 2);
     case 'servers': return spot(5.15 + (n % 3) * 1.05, -4.07 + row(3), Math.PI);
     case 'web': return spot(2.26 + 1.30 * (n % 2), -3.76 + row(2), Math.PI);
-    case 'sofa': return { ...spot(-7.12, 1.55 + (n % 3) * 1.16, Math.PI / 2), sit: true, exit: [-5.83, 1.55 + (n % 3) * 1.16], via: [-5.83, -0.11] };
+    case 'sofa': {
+      // Two fit side by side in front of the back cushions. The next two stand at the espresso machine.
+      const second = n % 2;
+      if (n % 4 > 1) return { ...spot(6.05, second ? 1.25 : -0.15, Math.PI / 2), via: [5.8, -0.11] };
+      const z = second ? 3.9 : 1.42;
+      return { ...spot(-6.74, z, Math.PI / 2), sit: true, exit: [-5.83, z], via: [-5.83, -0.11] };
+    }
   }
 }
 
